@@ -76,6 +76,8 @@ Object.assign(SCENE_ASSETS,RUNNING_ASSETS);
 Object.assign(SCENE_ASSETS,DEFENSIVE_PITCH_ASSETS);
 Object.assign(SCENE_ASSETS,NATIVE_PITCH_ASSETS);
 Object.assign(SCENE_ASSETS,DEFENSE_BATTING_ASSETS);
+SCENE_ASSETS.menuStory='assets/menu-story-park.png';SCENE_ASSETS.menuCompetition='assets/menu-competition-cup.png';
+SCENE_ASSETS.menuSingleGame='assets/menu-single-game-ballpark.png';
 SCENE_ASSETS.menuCaptains='assets/menu-a3-emma-ryan-v1.png';SCENE_ASSETS.menuBackground='assets/menu-sakura-league-background-v1.png';
 SCENE_ASSETS.coralKenField='assets/scene-coral-ken-field-atlas-v4.png';SCENE_ASSETS.coralNoahField='assets/scene-coral-noah-field-atlas-v2.png';
 for(const p of PRACTICE_CAPTAINS){const key=p.id.replaceAll('-','');SCENE_ASSETS[key+'Ready']='assets/scene-'+p.id+'-ready-v1.png';SCENE_ASSETS[key+'Motion']='assets/scene-'+p.id+'-motion-v1.png';BATTER_CAST[p.id]={ready:key+'Ready',motion:key+'Motion',hand:p.bats,...(p.bats==='L'?{poses:LEFT_BATTER_POSES}:{})};}

@@ -306,3 +306,161 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  #steals button small{font-size:9px}
  #steals button[data-hold]:last-child:nth-child(3){grid-column:1/-1}
 }
+
+/* The clubhouse uses the full safe viewport; gameplay keeps its own camera size. */
+#game{--clubhouse-sky:radial-gradient(ellipse at 95% 8%,#ffdcbf,transparent 49%),linear-gradient(125deg,#b2e4ff,#deefff 55%,#e6e1fa)}
+#game:has(#home:not([hidden])){width:100%;height:100%;aspect-ratio:auto}
+#home{
+ --ink:#0d263a;--cream:#fff8e3;--gold:#ffdb6d;
+ display:flex;flex-direction:column;gap:clamp(10px,2.2dvh,22px);overflow:auto;
+ padding:max(var(--safe-top),12px) max(calc(var(--safe-right) + 12px),3.2vw) max(var(--safe-bottom),14px) max(calc(var(--safe-left) + 12px),3.2vw);
+ background:var(--clubhouse-sky);
+ color:var(--cream);font-family:system-ui,sans-serif
+}
+#home button{margin:0;touch-action:manipulation}
+#home button:focus-visible{outline:3px solid #20528b;outline-offset:2px}
+.club-header,.club-layout{width:min(100%,1350px);margin-inline:auto}
+.club-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#home-title{display:flex;align-items:center;gap:10px;color:var(--ink);font:italic 900 clamp(18px,2.2vw,32px)/1 system-ui,sans-serif;letter-spacing:-.055em;margin:0;white-space:nowrap}
+.club-emblem{display:grid;place-items:center;width:1.5em;height:1.5em;font:italic 950 1em/1 system-ui;color:#ffe286;background:#1c4159;border:2px solid #ffda83;border-radius:40% 40% 55% 55%}
+.club-tools{display:flex;align-items:center;padding:2px 5px;border:1px solid #65829c;border-radius:30px;background:#f1f8ff;color:#17364e;box-shadow:inset 0 1px #fff3,0 3px 14px #071c2a40}
+#home .club-tools button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;color:inherit;background:transparent;border:0;border-radius:22px;padding:5px clamp(8px,1.5vw,18px);font-size:clamp(12px,1.15vw,16px);white-space:nowrap}
+#home .club-tools button:hover{background:#ffffffb3}
+#active-player{max-width:13ch;text-overflow:ellipsis;overflow:hidden}.profile-dot{width:8px;height:8px;border-radius:50%;background:#227252;flex:none}
+.club-layout{display:grid;flex:1 0 auto;min-height:220px;max-height:850px;grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:clamp(10px,1.6vw,23px)}
+.match-feature{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:#144351;border:1px solid #b3d3da72;display:flex;align-items:flex-end}
+.match-feature{background:linear-gradient(135deg,#9dc8c5,#b8d4c0 62%,#e9d6a5)}
+.match-illustration{position:absolute;z-index:-2;inset:0;background:url('assets/menu-a3-emma-ryan-v1.png') 78% 12%/auto 96% no-repeat}
+
+
+
+.match-feature::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,#081e32e8 0%,#0c253970 16%,transparent 38%)}
+#home .club-kicker{display:block;font:800 clamp(10px,1vw,14px)/1.3 system-ui,sans-serif;letter-spacing:.095em;text-transform:uppercase;margin:0}
+.club-modes{display:grid;grid-template-rows:minmax(66px,1fr) minmax(66px,1fr) auto;gap:clamp(8px,1.6dvh,16px)}
+#home .mode-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;text-align:left;padding:clamp(10px,2vw,28px);border:1px solid #fff6;border-radius:15px}
+#home .mode-card strong{position:relative;font:italic 900 clamp(23px,3vw,46px)/1.05 system-ui,sans-serif;letter-spacing:-.055em;margin-top:4px}
+#home .story-card{color:#fffaf2;background:linear-gradient(0deg,#162e3def 0%,#162e3d66 42%,transparent 76%),url('assets/menu-story-park.png') center 68%/cover}
+#home .competition-card{color:#19384e;background:#ffe2a6}
+#home .competition-card::before{content:'';position:absolute;z-index:-1;inset:-7% 0 auto auto;height:113%;aspect-ratio:850/567;background:url('assets/menu-competition-cup.png') center/cover;-webkit-mask-image:linear-gradient(90deg,transparent,#0002 32%,#000 75%);mask-image:linear-gradient(90deg,transparent,#0002 32%,#000 75%)}
+.mode-arrow{position:absolute;top:9px;right:13px;font:700 20px/1 system-ui}
+.practice-group{padding:0 1px}.practice-group h2{color:#25445c}.practice-group>div{display:flex;gap:8px;margin-top:5px}
+#home .practice-group button{display:flex;flex:1;align-items:center;justify-content:space-between;gap:4px;border:1px solid #65829c;border-radius:10px;background:#f1f8ff;color:#17364e;min-height:44px;padding:7px 12px;font-size:clamp(14px,1.3vw,19px);box-shadow:inset 0 1px #ffffff26}
+@media(orientation:portrait){
+ #home{gap:12px;padding-inline:max(var(--safe-left),14px) max(var(--safe-right),14px)}
+ .club-header{flex-wrap:wrap;gap:7px}#home-title{font-size:21px}.club-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(210px,1.25fr) minmax(212px,1fr);gap:12px;flex:1 0 auto}
+ .match-illustration{background-size:contain;background-position:center 4%}.club-modes{gap:8px}
+}
+@media(max-height:380px) and (orientation:landscape){#home{padding-block:5px max(var(--safe-bottom),6px);gap:5px}.club-modes{gap:5px}.club-tools button{padding-block:0}}
+
+
+/* Clubhouse cards and their destinations share a single navigation treatment. */
+#home #play-ball{
+ display:flex;align-items:flex-end;text-align:left;padding:clamp(15px,2.6vw,38px);
+ background:#224456 url('assets/menu-single-game-ballpark.png') center 57%/cover no-repeat;color:#fff9e8;
+ border:1px solid #b3d3da9c;border-radius:18px;box-shadow:none
+}
+#play-ball .match-illustration{background-size:auto min(95%,64cqw);background-position:center 80%}
+#play-ball strong{font:italic 900 clamp(27px,3.8vw,60px)/1.04 system-ui,sans-serif;letter-spacing:-.045em}
+#home #play-ball:hover,#home .mode-card:hover{border-color:#ffe19b;box-shadow:inset 0 0 0 1px #ffe19b}
+@media(orientation:landscape){
+ .club-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.62fr);grid-template-areas:"modes featured"}
+ .club-modes{grid-area:modes}#play-ball{grid-area:featured}
+}
+#game.menu-open:has(#overlay:not([hidden])){width:100%;height:100%;aspect-ratio:auto}
+#overlay:has(.card:not([data-screen=home])){padding:max(10px,var(--safe-top)) max(14px,var(--safe-right)) max(10px,var(--safe-bottom)) max(14px,var(--safe-left));background:var(--clubhouse-sky)}
+#overlay .card:not([data-screen=home]){
+ --paper:#faf7ee;--heading:#0e3043;--gold:#ffdb70;--border:#aebfb9;
+ --panel-pad:clamp(14px,2.6vw,30px);width:min(100%,960px);max-height:100%;
+ border:1px solid #b0cdd46b;border-radius:18px;background:var(--paper);color:#173849;
+ box-shadow:0 8px 30px #081f344a;scrollbar-color:#739895 var(--paper)
+}
+#overlay .card:not([data-screen=home]) :is(.panel,#tutorial,#paused,#results){padding:var(--panel-pad)}
+#overlay .panel-header{
+ position:relative;top:auto;align-items:center;min-height:70px;margin:calc(-1 * var(--panel-pad)) calc(-1 * var(--panel-pad)) var(--panel-pad);
+ padding:14px var(--panel-pad);border:0;background:linear-gradient(110deg,#113144,#265660);color:#fff8e3
+}
+#overlay .card:not([data-screen=home]) h1{font:italic 900 clamp(24px,3.3vw,43px)/1.08 system-ui,sans-serif;letter-spacing:-.045em;color:var(--heading);margin:0}
+#overlay .panel-header h1{color:#fff8e3!important}
+#overlay .panel-header .eyebrow{color:#ffdf94}
+#overlay #story-hub .panel-header{background:linear-gradient(90deg,#153847 22%,#173541a6),url('assets/menu-story-park.png') center 66%/cover}
+#overlay :is(#competitions,#cup-bracket,#derby-menu,#collection) .panel-header{background:linear-gradient(90deg,#143b39 32%,#143b3977),url('assets/menu-competition-cup.png') 82% 49%/cover}
+#overlay :is(#practice-menu,#fielding-menu) .panel-header{background:linear-gradient(90deg,#143748 32%,#14374888),var(--venue-image) center 50%/cover}
+#overlay .card:not([data-screen=home]) :is(button,select,input){border-radius:10px;min-height:44px}
+#overlay .panel-header button.quiet{align-self:center;margin:0;padding:8px 17px;color:white;border:1px solid #d1e7e78c;border-radius:24px;background:#264c5c;box-shadow:inset 0 1px #fff3}
+#overlay .card:not([data-screen=home]) :is(select,input){background:#fffefa;border:1px solid var(--border);color:#123345;padding:8px 10px;font:inherit}
+#overlay .card:not([data-screen=home]) :is(button,select,summary,input):focus-visible{outline:3px solid #197798;outline-offset:2px}
+#overlay .panel-header button:focus-visible{outline-color:#ffdc76}
+#overlay .card :is(#start,#practice-start,#fielding-start,#derby-start,#cup-play,#again,#resume,#tip-continue,#practice-again,#fielding-again,#derby-again,#spotlight-retry,#story-play),#overlay #create-profile button{background:#ffdb70;color:#123245;border:1px solid #c6a653;font-weight:850}
+#overlay .card :is(.record-cell,.collection-grid article,#cup-rounds p,.story-briefing,.story-goal,.story-route div,.instructions){border:1px solid #c8d6ce;border-radius:12px;background-color:#eef3eb;color:#193b47}
+#overlay .story-route [data-state=current]{background:#fff0b5;border-color:#cd9d35}
+#overlay .story-route [data-state=complete]{background:#d9efdf}
+#overlay .card:not([data-screen=home]) .hint{color:#4c6669}
+#overlay .card[data-screen=menu]{height:min(100%,620px)}
+#menu{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+#menu .menu-content{padding:0;gap:0;overflow:hidden;background:var(--paper)}
+#menu .panel-header{flex:none;margin:0;padding:10px var(--panel-pad);min-height:62px}
+#menu .matchup-options{padding:12px var(--panel-pad);scrollbar-gutter:auto;scroll-padding:12px}
+.matchup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.matchup-fields label,.matchup-more label{display:grid;gap:4px;color:#244756;font-size:13px;font-weight:750}
+.matchup-fields label:first-of-type,#series-summary{grid-column:1/-1}
+#menu .matchup-fields select,#menu .matchup-more select{width:100%;min-width:0;margin:0}
+#menu #saved-summary{display:block;margin:3px 0 12px;font-size:12px}
+#menu #resume-saved{margin:0;background:#214858;color:white}
+#menu .matchup-more,#menu .controls{padding:0;border:0;border-bottom:1px solid #c8d5cb;background:none;border-radius:0}
+#menu summary{min-height:44px;padding:12px 0;cursor:pointer;color:#254d60;font-weight:750;font-size:13px}
+#menu #start{width:auto;margin:5px var(--panel-pad) 12px;min-height:46px;box-shadow:none}
+#menu .venue-badge{right:auto;background:#193848e8;border-radius:24px}
+#menu .matchup-art{background-image:linear-gradient(0deg,#102c3bf5,#102c3b88 27%,transparent 70%),var(--venue-image);background-size:cover;background-position:center}
+#overlay .competition-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#overlay .competition-actions button{margin:0;padding:14px 10px;border-color:#355e62;background:#215056;color:white}
+@media(orientation:portrait){
+ #menu{display:flex;flex-direction:column}
+ #menu .matchup-art{flex:0 0 clamp(100px,20dvh,180px);min-height:0;gap:0;padding:12px var(--panel-pad)}
+ #menu .matchup-art .venue-badge{top:8px;left:12px;padding:4px 10px;font-size:12px}
+ #menu .matchup-teams{justify-content:flex-start;gap:18px}
+ #menu .matchup-art p{margin:4px 0 0}
+ #menu .menu-content{flex:1;min-height:0}
+ .profile-columns,.settings-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:480px){#overlay .competition-actions{grid-template-columns:1fr}}
+
+@media(orientation:portrait) and (max-width:480px){
+ #menu .matchup-fields{grid-template-columns:minmax(0,1fr)}
+ #overlay .card[data-screen=menu]{height:min(100%,740px)}
+}
+
+/* Translucent controls sit above the artwork and pick up the colors beneath them. */
+#play-ball strong {
+ position:relative;
+ padding:.16em .52em .23em;
+ border:1px solid #ffffffa6;
+ border-radius:999px;
+ color:#fffaf1;
+ background:#163349;
+}
+#home .practice-group button {border-radius:999px}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+ .club-tools, #home .practice-group button, #play-ball strong, #overlay .panel-header button.quiet {
+  --glass-tint:#f3faff45;
+  background:linear-gradient(155deg,#ffffff63,transparent 50%,#edfaff28),var(--glass-tint);
+  border-color:#ffffffbd;
+  box-shadow:inset 0 1px 1px #ffffffe6,inset 0 -1px 2px #496e8c50,0 0 0 1px #365b782e,0 3px 9px #28486626;
+  -webkit-backdrop-filter:blur(11px) saturate(1.5);
+  backdrop-filter:blur(11px) saturate(1.5);
+ }
+ #play-ball strong, #overlay .panel-header button.quiet {
+  --glass-tint:#0b263dc9;
+  text-shadow:0 1px 2px #081b2d;
+ }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+ .club-tools, #home .practice-group button, #play-ball strong, #overlay .panel-header button.quiet {
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  background:#f6faff;
+  color:#17364e;
+  border-color:#486780;
+  box-shadow:none;
+  text-shadow:none;
+ }
+}
