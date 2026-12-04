@@ -38,13 +38,22 @@ export function fieldDirectionFromScreen(x,y,point){
  const magnitude=Math.min(1,Math.hypot(x,y)),d=1+.008982*point.y,dy=-y*d*d/9.26134,dx=x*d/11.608+.008982*point.x/d*dy,length=Math.hypot(dx,dy);
  return length?{x:dx/length*magnitude,y:dy/length*magnitude}:{x:0,y:0};
 }
-export function createDefenseControls({document,onChange=()=>{}}){
+export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}}){
  const $=id=>document.getElementById(id);let expanded=false,lastOwner=null,last=null,lastCamera=null;
  const layer=document.createElement('div');layer.id='field-targets';layer.hidden=true;layer.setAttribute('role','group');layer.setAttribute('aria-label','Tap a base to throw');
  for(const button of $('throws').querySelectorAll('[data-base]')){const target=button.cloneNode(true);target.classList.add('field-target');layer.append(target);}
  $('game').append(layer);
- function position(camera){
+ const chase=document.createElement('button');chase.id='field-chase';chase.type='button';chase.hidden=true;
+ chase.setAttribute('aria-label','Run to the ball target');chase.addEventListener('click',onTrack);$('game').append(chase);
+ function position(camera,liveState=last?.[1]){
   lastCamera=camera;const [controls,state,options]=last??[],active=options?.active;
+  chase.hidden=!(active&&controls.moveEnabled&&liveState?.moveEnabled&&liveState.fieldingTarget&&camera);
+  if(!chase.hidden){
+   const p=fieldProject(liveState.fieldingTarget),field=$('field').getBoundingClientRect(),game=$('game').getBoundingClientRect();
+   const x=(p.x-camera.x)/camera.width,y=(p.y-camera.y)/camera.width*1600/960;
+   chase.hidden=x<0||x>1||y<0||y>(camera.viewHeight??960)/960;
+   chase.style.left=(field.left-game.left+x*field.width)+'px';chase.style.top=(field.top-game.top+y*field.height)+'px';
+  }
   const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!camera;
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);
   if(markers){
@@ -67,7 +76,7 @@ export function createDefenseControls({document,onChange=()=>{}}){
   $('game').dataset.defenseStep=!active?'none':controls.moveVisible?'move':controls.tagVisible?'tag':controls.throwsVisible?'throw':'watch';
   $('move-pad').hidden=!active||!controls.moveVisible;$('field-action').hidden=!active||!controls.fieldActionVisible;$('field-action').disabled=!controls.fieldActionEnabled;$('field-action').querySelector('b').textContent=controls.fieldActionLabel;
   $('field-action').querySelector('small').textContent=controls.fieldActionLabel==='RECOVER'?'WAIT':controls.fieldActionLabel==='SLIDE'?'STOP BALL':'CATCH BALL';
-  if(!active){expanded=false;lastOwner=null;return;}
+  if(!active){chase.hidden=true;expanded=false;lastOwner=null;return;}
   if(lastOwner!==state?.ballOwnerId||!state?.canThrow)expanded=false;lastOwner=state?.ballOwnerId;
   const tag=controls.tagVisible&&!expanded;
   $('throws').hidden=!controls.throwsVisible||!expanded&&(tag||!state?.recommendation);
@@ -80,5 +89,5 @@ export function createDefenseControls({document,onChange=()=>{}}){
   position(lastCamera);
  }
  $('defense-more').addEventListener('click',()=>{if($('defense-more').disabled)return;expanded=!expanded;if(last)render(...last);onChange();});
- return{render,position,reset(){expanded=false;lastOwner=null;last=null;lastCamera=null;layer.hidden=true;$('defense-rail').hidden=true;$('move-pad').hidden=true;$('field-action').hidden=true;}};
+ return{render,position,reset(){chase.hidden=true;expanded=false;lastOwner=null;last=null;lastCamera=null;layer.hidden=true;$('defense-rail').hidden=true;$('move-pad').hidden=true;$('field-action').hidden=true;}};
 }

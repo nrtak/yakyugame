@@ -30,6 +30,15 @@ export const APPROVED_FIELD_CAST={
 };
 // Appearance-only variants of the same approved front-facing movement model.
 export const APPROVED_FIELD_ASSETS={};
+export const FIELD_STANDBY_CAST={
+ "coral-club-sora":{"rear":{"asset":"coral-club-sora-field-idle-rear","rect":[0,0,478,668],"sourceWidth":478,"anchor":[239,665],"glove":[72,267],"scale":0.11976047904191617,"action":"ready","source":"field-standby"}},
+ "navy-stars-lily":{"rear":{"asset":"navy-stars-lily-field-idle-rear","rect":[0,0,478,669],"sourceWidth":478,"anchor":[239,666],"glove":[72,268],"scale":0.11958146487294469,"action":"ready","source":"field-standby"}},
+ "coral-club-mia":{"front":{"asset":"coral-club-mia-field-idle-front","rect":[0,0,431,649],"sourceWidth":431,"anchor":[216,646],"glove":[65,350],"scale":0.17257318952234207,"action":"ready","source":"field-standby"},"rear":{"asset":"coral-club-mia-field-idle-rear","rect":[0,0,373,685],"sourceWidth":373,"anchor":[186,682],"glove":[310,370],"scale":0.1635036496350365,"action":"ready","source":"field-standby"}},
+ "coral-club-emi":{"front":{"asset":"coral-club-emi-field-idle-front","rect":[0,0,432,651],"sourceWidth":432,"anchor":[216,648],"glove":[65,352],"scale":0.17204301075268819,"action":"ready","source":"field-standby"},"rear":{"asset":"coral-club-emi-field-idle-rear","rect":[0,0,373,685],"sourceWidth":373,"anchor":[186,682],"glove":[310,370],"scale":0.1635036496350365,"action":"ready","source":"field-standby"}},
+ "coral-club-emma":{"front":{"asset":"coral-club-emma-field-idle-front","rect":[0,0,433,651],"sourceWidth":433,"anchor":[216,648],"glove":[65,352],"scale":0.17204301075268819,"action":"ready","source":"field-standby"},"rear":{"asset":"coral-club-emma-field-idle-rear","rect":[0,0,372,685],"sourceWidth":372,"anchor":[186,682],"glove":[309,370],"scale":0.1635036496350365,"action":"ready","source":"field-standby"}},
+ "navy-stars-mia":{"front":{"asset":"navy-stars-mia-field-idle-front","rect":[0,0,431,651],"sourceWidth":431,"anchor":[216,648],"glove":[65,352],"scale":0.17204301075268819,"action":"ready","source":"field-standby"},"rear":{"asset":"navy-stars-mia-field-idle-rear","rect":[0,0,373,684],"sourceWidth":373,"anchor":[186,681],"glove":[310,369],"scale":0.16374269005847952,"action":"ready","source":"field-standby"}}
+};
+for(const views of Object.values(FIELD_STANDBY_CAST))for(const pose of Object.values(views))APPROVED_FIELD_ASSETS[pose.asset]="assets/"+pose.asset+".png";
 for(const [id,file] of [
  ['coral-club-dylan','coral-club-dylan-field-atlas-v1'],
  ['coral-club-lily','coral-club-lily-field-atlas-v1'],

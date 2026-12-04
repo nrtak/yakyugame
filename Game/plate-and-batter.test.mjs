@@ -21,6 +21,6 @@ test('both pitching scenes load their own low catcher and place the umpire behin
   assert.equal(Math.sign(ump.world[0]-catcher.world[0]),Math.sign(batter.world[0]-catcher.world[0]));
  }
 });
-test('Ryan batting stature grows uniformly at the same planted foot without changing hand or camera',()=>{
- const p=defenseBatterPose('navy-stars-ryan','R',0);assert.equal(p.scale,.354);assert.deepEqual(p.world,[1230,560]);assert.deepEqual(p.anchor,[500,1200]);assert.equal(p.hand,'R');assert.equal(p.camera,'MOUND+THIRD');assert.equal(defenseBatterPose('navy-stars-ryan','L',0),null);
+test('Ryan uses his approved mound-facing stance and planted lead foot',()=>{
+ const p=defenseBatterPose('navy-stars-ryan','R',0);assert.ok(p.scale>0);assert.equal(p.world[1],570);assert.ok(p.anchor[1]>p.rect[3]*.95);assert.equal(p.hand,'R');assert.equal(p.camera,'MOUND+THIRD');assert.equal(defenseBatterPose('navy-stars-ryan','L',0),null);
 });

@@ -7,6 +7,8 @@ export class GamePacing{
  step(dt,{paused=false}={}){if(!Number.isFinite(dt)||dt<0)throw Error('Invalid presentation time');if(!this.active)return true;if(!paused)this.remaining=Math.max(0,this.remaining-dt);return false;}
 }
 export function automaticPitchDelay(game){
- if(game.phase!=='review'||!game.atBat?.userBatting)return null;
- return game.match.over||game.event?.halfEnded?2.2:game.event?.atBatEnded?1.6:1.05;
+ if(game.phase!=='review'||!game.atBat||!game.event)return null;
+ if(game.match.over||game.event.halfEnded)return 2.2;
+ if(game.atBat.userBatting)return game.event.atBatEnded?1.6:1.05;
+ return game.event.atBatEnded?1.0:0.65;
 }

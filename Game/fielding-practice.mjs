@@ -30,6 +30,7 @@ export class FieldingPractice{
   this.phase='field';return true;
  }
  throwTo(base){return !this.paused&&this.phase==='field'?this.play.throwTo(base):false;}
+ trackFieldingTarget(){return !this.paused&&this.phase==='field'&&this.play.trackFieldingTarget();}
  setFielderInput(x,y){return !this.paused&&this.phase==='field'?this.play.setFielderInput(x,y):false;}
  performFieldAction(){return !this.paused&&this.phase==='field'?this.play.performFieldAction():false;}
  tagRunner(){return !this.paused&&this.phase==='field'?this.play.tagRunner():false;}

@@ -3,10 +3,16 @@ import {sampleRigRunner} from './rig-running.mjs';
 import {GroundDefense,BASE_POINTS,runThroughMotion} from './defense-play.mjs';
 import {liveRunnerPose,runningCoverage,runningArtKeysForDefense} from './running-art.mjs';
 const clip={asset:'ownRun',frameSize:[128,160],atlasSize:[2048,1920],scale:.96,period:.64,arrivalDuration:.64,legs:Object.fromEntries(['0:1','1:2','2:3','3:4'].map((k,row)=>[k,{key:k,row,root:[64,145],contact:[80,135]}]))};
-test('Ryan owns four runtime base legs while another identity stays an explicit gap',()=>{
+test('Ryan and Emi have their own running artwork on all four base paths',()=>{
  assert.deepEqual(runningCoverage('navy-stars-ryan'),['home-to-first','1:2','2:3','3:4']);
  for(let from=0;from<4;from++)assert.equal(liveRunnerPose({clock:2},{id:'navy-stars-ryan',from,to:from+1,arriveAt:4.45}).asset,'ryanRigRun');
- assert.equal(liveRunnerPose({clock:2},{id:'coral-club-emi',from:1,to:2,arriveAt:4.45}),null);
+ const cameras=['home-first','first-second','second-third','third-home'];
+ for(const [from,camera] of cameras.entries()){
+  const runner={id:'coral-club-emi',from,to:from+1,arriveAt:4.45};
+  const running=liveRunnerPose({clock:2},runner),atBase=liveRunnerPose({clock:4.45},runner);
+  assert.equal(running.asset,'rigruncoralclubemi');assert.equal(running.camera,camera);
+  assert.equal(running.action,'run');assert.equal(atBase.action,from===0||from===3?'overrun':'arrival');
+ }
  assert.ok(runningArtKeysForDefense('coral-club').includes('ryanRigRun'));assert.ok(!runningArtKeysForDefense('navy-stars').includes('ryanRigRun'));
 });
 test('shared rig follows each camera, alternates strides, and freezes on the game clock',()=>{

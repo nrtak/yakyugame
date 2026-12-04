@@ -69,9 +69,14 @@ export class GroundDefense {
   this.manual={id:this.fielder.id,point:{...this.fielder.start},input:{x:0,y:0},motion:{x:0,y:0},moving:false,startedAt:0,stoppedAt:0,target:{...target},deadline:Math.max(12,this.ballTravel+8)};
   this.touchAt=Infinity;this.collectAt=Infinity;return this;
  }
+ trackFieldingTarget(){
+  if(!this.manual||this.clock>=this.touchAt||this.finished)return false;
+  this.manual.trackingTarget=true;this.manual.input={x:0,y:0};return true;
+ }
  setFielderInput(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y))return false;
   if(!this.manual||this.clock>=this.touchAt||this.finished)return false;
+  this.manual.trackingTarget=false;
   const length=Math.max(1,Math.hypot(x,y));this.manual.input={x:x/length,y:y/length};return true;
  }
  fieldBallAt(time){const q=clamp(time/this.ballTravel);return{...mix(BASE_POINTS.HOME,this.target,q),z:Math.abs(Math.sin(q*Math.PI*4))*.6*(1-q)};}
@@ -82,12 +87,20 @@ export class GroundDefense {
   let x=m.input.x,y=m.input.y;if(Math.hypot(x,y)<.1){const target=this.fieldingTarget;x=target.x-m.point.x;y=target.y-m.point.y;}const length=Math.hypot(x,y);if(length<.01)return false;
   m.action={kind:this.fieldActionKind,startedAt:this.clock,recoverUntil:this.clock+1.05,direction:{x:x/length,y:y/length}};return true;
  }
- manualTouch(time,ball){this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.input={x:0,y:0};this.manual.moving=false;this.manual.stoppedAt=time;}
+ manualTouch(time,ball){this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.trackingTarget=false;this.manual.input={x:0,y:0};this.manual.moving=false;this.manual.stoppedAt=time;}
  advanceManual(dt){
   if(!this.manual||this.clock>=this.touchAt)return;
   const m=this.manual,from={...m.point},at=this.clock+dt,action=m.action&&this.clock<m.action.recoverUntil?m.action:null;
   const burst=action?Math.max(0,Math.min(at,action.startedAt+.32)-Math.max(this.clock,action.startedAt)):0;
-  m.point.x+=action?action.direction.x*38*burst:m.input.x*24*dt;m.point.y+=action?action.direction.y*38*burst:m.input.y*24*dt;
+  if(action){
+   m.point.x+=action.direction.x*38*burst;m.point.y+=action.direction.y*38*burst;
+  }else if(m.trackingTarget){
+   const target=this.fieldingTarget,dx=target.x-from.x,dy=target.y-from.y,d=Math.hypot(dx,dy);
+   const fraction=d>0?Math.min(1,24*dt/d):0;
+   m.point.x+=dx*fraction;m.point.y+=dy*fraction;
+  }else{
+   m.point.x+=m.input.x*24*dt;m.point.y+=m.input.y*24*dt;
+  }
   // Stay in the playable field, including foul territory behind home.
   m.point.y=Math.max(-12,Math.min(330,m.point.y));const radius=Math.hypot(m.point.x,m.point.y);if(radius>330){m.point.x*=330/radius;m.point.y*=330/radius;}
   const motion={x:m.point.x-from.x,y:m.point.y-from.y},moving=Math.hypot(motion.x,motion.y)>1e-6;
@@ -180,7 +193,7 @@ export class GroundDefense {
   const tagVisible=this.lastTag&&t<this.lastTag.at+.45;if(this.tagAttempt){phase='tag-ready';}if(tagVisible){phase='tag';possession='fielding-glove';owner=this.lastTag.holderId;ball={...this.lastTag.runnerPoint,z:3};}
   if(this.finished)phase='complete';
   const options=this.canThrow?Object.keys(BASE_POINTS).filter(b=>b!=='HOME'||this.coverage.HOME).map(base=>{const p=this.predictThrow(base),r=this.runners.find(r=>r.id===this.activeForces[base]),tagRequired=!r&&this.runners.some(r=>r.from>0&&r.to!==r.from&&BASE_ORDER[r.to]===base&&r.arriveAt>t&&!this.retired.some(x=>x.id===r.id));return{base,receiverId:p.receiverId,available:!!p.carry||p.holderId!==p.receiverId,force:Boolean(r),tagRequired,margin:r?r.arriveAt-p.controlAt:null,out:p.out};}):[];
-  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,activeFielderId:this.manual?.id??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
+  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,trackingTarget:!!this.manual?.trackingTarget&&t<this.touchAt&&!this.finished,activeFielderId:this.manual?.id??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
    throwStart:th?{...th.start}:null,throwEnd:th?{...th.end}:null,throwReleaseAt:th?.releaseAt??null,throwCatchAt:th?.catchAt??null,throwControlAt:th?.controlAt??null,
    previousThrow:this.throws.length>1?(()=>{const t=this.throws.at(-2);return{base:t.base,receiverId:t.receiverId,holderId:t.holderId,start:{...t.start},end:{...t.end},bag:{...BASE_POINTS[t.base]},forceRunnerId:t.runnerId??null,out:t.out,catchAt:t.catchAt,controlAt:t.controlAt};})():null,
    tagMotion:this.tagAttempt?{holderId:this.tagAttempt.holderId,runnerId:this.tagAttempt.id,base:this.tagAttempt.base,armedAt:this.tagAttempt.armedAt,startedAt:this.tagAttempt.motionStartedAt,readyAt:this.tagAttempt.motionStartedAt+(this.tagAttempt.zone?.windupSeconds??0),contactAt:null,outcome:null,zone:this.tagAttempt.zone?structuredClone(this.tagAttempt.zone):null}:tagVisible?{holderId:this.lastTag.holderId,runnerId:this.lastTag.id,base:this.lastTag.base,armedAt:this.lastTag.motionStartedAt,startedAt:this.lastTag.motionStartedAt,readyAt:this.lastTag.motionStartedAt+(this.lastTag.zone?.windupSeconds??0),contactAt:this.lastTag.at,outcome:'out',zone:this.lastTag.zone?structuredClone(this.lastTag.zone):null}:this.lastTagMiss&&t<Math.max(this.lastTagMiss.at,this.lastTagMiss.readyAt)+.4?{...structuredClone(this.lastTagMiss),contactAt:null,outcome:'safe',missAt:this.lastTagMiss.at}:null,

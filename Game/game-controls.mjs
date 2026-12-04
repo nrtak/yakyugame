@@ -3,7 +3,7 @@ export function defensiveControlGuide(s){
  const selected=s?.players?.find(p=>p.id===s.activeFielderId),owner=s?.players?.find(p=>p.id===s.ballOwnerId);
  const ballStatus=s?.phase==='gather'?'FIELDING':s?.phase==='transfer'?'TRANSFERRING':'BALL SECURED';
  const heading=s?.moveEnabled&&selected?'YOU · '+selected.name+' · '+selected.position:owner?owner.name+' · '+ballStatus:'DEFENSE';
- const hint=s?.tagPending?'Tag ready · Wait for the runner':s?.canTag?'Tap TAG RUNNER to make the out':s?.canThrow?'Tap a base to throw · Gold is suggested':s?.moveEnabled?s?.canFieldAction===false?'Recovering · Movement returns shortly':'Move to the gold target · Slide or Dive for extra reach':s?.phase==='throw'?'Throw on the way · Receiver takes over':s?.phase==='gather'||s?.phase==='transfer'?'Securing the ball · Throw targets appear next':'Watch the ball · Players are covering the bases';
+ const hint=s?.tagPending?'Tag ready · Wait for the runner':s?.canTag?'Tap TAG RUNNER to make the out':s?.canThrow?'Tap a base to throw · Gold is suggested':s?.moveEnabled?s?.canFieldAction===false?'Recovering · Movement returns shortly':s.trackingTarget?'Tracking the ball · Steer to take over':'Tap the gold target or steer · Slide or dive for extra reach':s?.phase==='throw'?'Throw on the way · Receiver takes over':s?.phase==='gather'||s?.phase==='transfer'?'Securing the ball · Throw targets appear next':'Watch the ball · Players are covering the bases';
  return{heading,hint};
 }
 export function gameControls(game){
@@ -15,7 +15,7 @@ export function gameControls(game){
  return{
   paused:!!game.paused,
   heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?'RUNNERS ADVANCING':guide.heading):review?'PLAY COMPLETE':batting?'BATTING':'PITCHING',
-  hint:field?(game.userBatting?'Your runners advance automatically':guide.hint):review?(game.atBat?.userBatting?'The pitcher is getting ready for the next pitch':'Continue when you’re ready'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
+  hint:field?(game.userBatting?'Your runners advance automatically':guide.hint):review?(game.match?.over?'Final score':game.event?.halfEnded?'Changing sides':'The pitcher is getting ready for the next pitch'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
   actionVisible,actionEnabled,actionLabel:batting?'SWING':'PITCH',
   actionDetail:batting?(game.swingAt!==null?'SWUNG':phase==='flight'?'TAP NOW':'GET READY'):phase==='pitch-ready'?'TAP TO THROW':phase==='windup'?'WINDUP':phase==='contact'?'IN PLAY':'IN FLIGHT',
   aimVisible:actionVisible,aimEnabled,pitchesVisible:!batting&&phase==='pitch-ready',throwsVisible:field&&!batting&&!!game.defense?.canThrow,

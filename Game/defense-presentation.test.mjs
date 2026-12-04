@@ -1,8 +1,26 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createSceneRenderer,SCENE_ASSETS} from './scene-render.mjs';
+import {createSceneRenderer,SCENE_ASSETS,pitchingPosition,pitchingContactBall,defensiveHomePlate,PITCHING_GEOMETRY} from './scene-render.mjs';
 import {DeviceGame} from './device-game.mjs';
 import {PITCH_WINDUP_SECONDS} from './engine.mjs';
 import {nativePitcherPose,defensivePitcherPose,defensivePitcherFrame} from './pitching-art.mjs';
+
+test('the pitching target spans home plate and a fair ball keeps moving through the camera change',()=>{
+ const plate=defensiveHomePlate(),zone=PITCHING_GEOMETRY.zone;
+ assert.deepEqual([zone.x-zone.rx,zone.x+zone.rx],[plate[0][0],plate[1][0]]);
+ for(const teamId of ['coral-club','navy-stars']){
+  const game=new DeviceGame({teamId,homeTeamId:teamId,manualFielding:true});game.start();game.releasePitch();
+  for(let i=0;i<300&&game.phase!=='contact';i++)game.step(.01);
+  assert.equal(game.phase,'contact');
+  const start=game.sceneState(),at=pitchingPosition(start.pitch,start.elapsed,start.pitcherHand);
+  assert.deepEqual(pitchingContactBall(start),{x:at.x,y:at.y,r:at.r});
+  const play=game.inning.pending;game.step(.04);
+  assert.notDeepEqual(pitchingContactBall(game.sceneState()),{x:at.x,y:at.y,r:at.r});
+  game.pause();const frozen=game.sceneState().battedPoint;game.step(.05);assert.deepEqual(game.sceneState().battedPoint,frozen);game.resume();
+  while(game.phase==='contact')game.step(.02);
+  assert.equal(game.phase,'field');assert.equal(game.inning.pending,play);
+  assert.ok(game.defense.clock>=.16);assert.ok(game.defense.ball.y>frozen.y);
+ }
+});
 
 test('receding pitches are occluded by the foreground pitcher in either defensive delivery',async()=>{
  const previous=globalThis.Image,calls=[];
@@ -21,6 +39,11 @@ test('receding pitches are occluded by the foreground pitcher in either defensiv
    assert.ok(!renderer.metrics.loadedKeys.includes('defenseRyanNative')&&!renderer.metrics.loadedKeys.includes('ryanPitchNative'),'Ryan held native skin must not load in ordinary gameplay.');
    const ball=calls.findIndex(c=>c.kind==='ellipse'&&Math.abs(c.r-13)<1e-8),pitcher=calls.findIndex(c=>c.kind==='image'&&c.url===SCENE_ASSETS[pose.asset]);
    assert.ok(ball>=0&&pitcher>ball,`Near pitcher must occlude the ball as it leaves an obscured throwing hand: ${teamId}, ball ${ball}, pitcher ${pitcher}, ${pose.asset}.`);
+   if(g.batter.id==='coral-club-emma'){
+    calls.length=0;
+    renderer.drawPitching({...s,phase:'hit',elapsed:1,swingAt:.86,clock:0});
+    assert.ok(calls.some(call=>call.url===SCENE_ASSETS.defenseBatemmacontact));
+   }
   }
  }finally{globalThis.Image=previous;}
 });

@@ -10,6 +10,7 @@ export function gameFormatLabel(innings){return (GAME_FORMATS[innings]??'Exhibit
 
 export class DeviceGame {
  constructor({teamId='coral-club',seed=211,assisted=true,innings=1,homeTeamId='navy-stars',difficulty='standard',manualFielding=false}={}){cpuDifficulty(difficulty);this.difficulty=difficulty;if(!TEAMS.some(t=>t.id===teamId))throw Error('Unknown team');this.teamId=teamId;this.seed=seed;this.assisted=assisted;this.regulationInnings=innings;this.homeTeamId=homeTeamId;this.manualFielding=!!manualFielding;this.reset();}
+ trackFieldingTarget(){return !this.paused&&this.phase==='field'&&!this.userBatting&&!!this.inning.pending?.trackFieldingTarget?.();}
  setFielderInput(x,y){return !this.paused&&this.phase==='field'&&!this.userBatting?this.inning.setFielderInput(x,y):false;}
  performFieldAction(){return !this.paused&&this.phase==='field'&&!this.userBatting?this.inning.performFieldAction():false;}
  reset(){this.inning=new InningController(this.seed,{innings:this.regulationInnings,homeTeamId:this.homeTeamId});this.phase='menu';this.clock=0;this.elapsed=0;this.aim={x:0,y:0};this.swingAt=null;this.pitch=null;this.contact=null;this.paused=false;this.event=null;this.pitchKind='fast';this.autoClock=0;this.atBat=null;this.stealIntent=null;this.steal=null;this.pendingPitch=null;}
@@ -22,7 +23,7 @@ export class DeviceGame {
  get viewingBatting(){return this.phase==='review'&&this.atBat?this.atBat.userBatting:this.userBatting;}
  get renderBatter(){return this.phase==='review'&&this.atBat?this.atBat.batter:this.batter;}
  get renderPitcher(){return this.phase==='review'&&this.atBat?this.atBat.pitcher:this.pitcher;}
- get defense(){return this.phase==='steal'&&this.steal?this.stealScene():this.inning.defenseState;}
+ get defense(){if(this.phase==='contact')return null;return this.phase==='steal'&&this.steal?this.stealScene():this.inning.defenseState;}
  get stealOptions(){return this.userBatting&&['review','windup'].includes(this.phase)&&!this.match.over&&!this.steal?stealChoices(this.match):[];}
  queueSteal(id){if(this.paused||!this.stealOptions.some(o=>o.runnerId===id))return false;if(this.phase==='review'){this.stealIntent=this.stealIntent===id?null:id;return true;}this.steal=makeStealAttempt(this.match,id,this.clock,this.pitch.duration);return true;}
  stealScene(){
@@ -46,7 +47,7 @@ export class DeviceGame {
  throwTo(base){return !this.paused&&this.phase==='field'&&!this.userBatting?this.inning.throwTo(base):false;}
  tagRunner(id){return !this.paused&&this.phase==='field'&&!this.userBatting?this.inning.tagRunner(id):false;}
  finishPitch(outcome){const thirdStrike=this.match.outs===2&&this.match.strikes===2&&['strike','miss'].includes(outcome.kind),forcedWalk=outcome.kind==='ball'&&this.match.balls===3&&this.steal&&this.match.bases.slice(0,this.steal.from).every(Boolean);if(this.steal&&outcome.kind!=='foul'&&!thirdStrike&&!forcedWalk&&this.phase!=='steal'){this.pendingPitch=outcome;this.phase='steal';this.clock=0;return;}const steal=this.steal;this.steal=null;this.pendingPitch=null;this.event=this.inning.pitchResult({...outcome,...(steal?{steal}:{}) ,...(this.pitch?{pitchKind:this.pitch.kind}:{})});this.clock=0;this.phase='review';}
- beginFair(contact){
+ beginFair(contact,phase='field'){
   const verticalOffset=this.userBatting?this.aim.y-this.pitch.y:Math.sin(this.match.pitchNumber*2.37)*.5;
   // Aim is a contact window, not a perfectly repeatable bat/ball collision.
   // Resolve the unobserved barrel angle and contact point once per pitch. Only
@@ -57,7 +58,7 @@ export class DeviceGame {
   const timing=(contact.timingMs??0)/140*(this.batter.bats==='L'?-1:1);
   const direction=contact.direction??Math.max(-.85,Math.min(.85,timing+(random()-.5)*.8+(this.pitch?.x??0)*.18));
   const attempt=this.steal,runnerAdvances={},runnerStarts={},runnerTimes={};if(attempt){const traveled=Math.min(89,attempt.lead+Math.max(0,attempt.clock-attempt.departAt)*attempt.speed);runnerAdvances[attempt.runnerId]=attempt.to;runnerStarts[attempt.runnerId]=traveled/90;runnerTimes[attempt.runnerId]=(90-traveled)/attempt.speed;}this.steal=null;this.stealIntent=null;
-  this.inning.beginFlight({...contact,verticalOffset,launchAngle,direction},{pitchKind:this.pitch?.kind,manualFielding:this.manualFielding&&!this.userBatting,runnerAdvances,runnerStarts,runnerTimes});this.phase='field';this.clock=0;this.autoClock=0;
+  this.inning.beginFlight({...contact,verticalOffset,launchAngle,direction},{pitchKind:this.pitch?.kind,manualFielding:this.manualFielding&&!this.userBatting,runnerAdvances,runnerStarts,runnerTimes});this.phase=phase;this.clock=0;this.autoClock=0;
  }
  step(dt){
   if(!Number.isFinite(dt)||dt<0)throw Error('Invalid game time');if(this.paused||['menu','final','pitch-ready'].includes(this.phase))return;
@@ -73,10 +74,15 @@ export class DeviceGame {
     else if(this.elapsed>=Math.max(this.pitch.duration+.2,this.swingAt===null?0:this.swingAt+SWING_LEAD)){this.finishPitch(this.contact??judgeTake(this.pitch));}
    }else{
     const fair=['single','double','triple','homerun','groundout','flyout'].includes(this.cpu.kind);
-    if(fair&&this.elapsed>=this.pitch.duration){this.elapsed=this.pitch.duration;this.contact=this.cpu;this.phase='contact';this.clock=0;}
+    if(fair&&this.elapsed>=this.pitch.duration){this.elapsed=this.pitch.duration;this.contact=this.cpu;this.beginFair(this.contact,'contact');}
     else if(!fair&&this.elapsed>=this.pitch.duration+.05)this.finishPitch(this.cpu);
    }
-  }else if(this.phase==='contact'&&this.clock>=.16)this.beginFair(this.contact);
+  }else if(this.phase==='contact'){
+   if(this.inning.pending){
+    this.inning.step(dt);
+    if(this.clock>=.16){this.phase='field';this.clock=0;}
+   }else if(this.clock>=.16)this.beginFair(this.contact);
+  }
   else if(this.phase==='field'){
    if(this.userBatting&&this.defense?.canTag)this.inning.tagRunner();
    if(this.userBatting&&this.defense?.canThrow&&this.defense.recommendation){this.autoClock+=dt;if(this.autoClock>=.12){this.inning.throwTo(this.defense.recommendation);this.autoClock=0;}}else this.autoClock=0;
@@ -85,7 +91,8 @@ export class DeviceGame {
  }
  sceneState(){const batter=this.renderBatter,pitcher=this.renderPitcher,team=this.teams.find(t=>t.players.some(p=>p.id===pitcher.id)),catcher=team.players.find(p=>p.position==='C');
   const cpuSwings=!this.viewingBatting&&this.cpu&&!['ball','strike'].includes(this.cpu.kind),swingAt=cpuSwings&&this.pitch?Math.max(0,this.pitch.duration-SWING_LEAD):this.swingAt;
-  return {venue:this.venue,homeTeamId:this.homeTeamId,liveDefense:true,phase:this.phase==='contact'?'hit':this.phase==='review'?'result':this.phase,clock:this.clock,elapsed:this.elapsed,pitch:this.pitch,aim:this.aim,swingAt,result:this.contact,pitchOutcome:this.contact??this.cpu??this.event,batterId:batter.id,batterName:batter.name,batterHand:batter.bats,pitcherId:pitcher.id,pitcherName:pitcher.name,pitcherHand:pitcher.throws,catcherId:catcher.id,catcherName:catcher.name,teamColor:team.color};}
+  const play=this.phase==='contact'?this.inning.pending:null;
+  return {venue:this.venue,homeTeamId:this.homeTeamId,liveDefense:true,phase:this.phase==='contact'?'hit':this.phase==='review'?'result':this.phase,clock:this.clock,elapsed:this.elapsed,pitch:this.pitch,aim:this.aim,swingAt,result:this.contact,pitchOutcome:this.contact??this.cpu??this.event,battedPoint:play?.fieldBallAt(play.clock),groundContact:play?.flight.ground,batterId:batter.id,batterName:batter.name,batterHand:batter.bats,pitcherId:pitcher.id,pitcherName:pitcher.name,pitcherHand:pitcher.throws,catcherId:catcher.id,catcherName:catcher.name,teamColor:team.color};}
  pause(){if(!['menu','final'].includes(this.phase)){this.inning.setFielderInput(0,0);this.paused=true;}}
  resume(){this.paused=false;}
 }

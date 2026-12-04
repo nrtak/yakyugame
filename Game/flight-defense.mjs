@@ -18,15 +18,19 @@ export class FlightDefense extends GroundDefense {
  }
  enableManualFielding(){
   if(this.plan.homeRun)return this;
-  const time=this.flight.ground?this.flight.stopTime:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity),target=battedBallAt(this.flight,time);
+  const time=this.flight.ground?this.plan.time:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity),target=battedBallAt(this.flight,time);
   // Pick the closest defender to the landing/pickup area, then keep the
   // selection stable throughout the approach instead of switching under a thumb.
-  const nearest=this.players.slice().sort((a,b)=>Math.hypot(a.start.x-target.x,a.start.y-target.y)-Math.hypot(b.start.x-target.x,b.start.y-target.y))[0];
-  if(nearest.id!==this.fielder.id){const previous=this.fielder;[previous.role,nearest.role]=[nearest.role,previous.role];[previous.covering,nearest.covering]=[nearest.covering,previous.covering];[previous.destination,nearest.destination]=[nearest.destination,previous.destination];[previous.arriveAt,nearest.arriveAt]=[nearest.arriveAt,previous.arriveAt];for(const base of Object.keys(this.coverage))if(this.coverage[base].id===nearest.id)this.coverage[base]=previous;this.fielder=nearest;}
+  const nearest=this.flight.ground?this.players.find(p=>p.id===this.plan.fielderId):this.players.slice().sort((a,b)=>Math.hypot(a.start.x-target.x,a.start.y-target.y)-Math.hypot(b.start.x-target.x,b.start.y-target.y))[0];
+  if(nearest.id!==this.fielder.id){const previous=this.fielder;[previous.role,nearest.role]=[nearest.role,previous.role];[previous.covering,nearest.covering]=[nearest.covering,previous.covering];[previous.destination,nearest.destination]=[nearest.destination,previous.destination];for(const p of [previous,nearest])p.arriveAt=.16+Math.hypot(p.destination.x-p.start.x,p.destination.y-p.start.y)/24;for(const base of Object.keys(this.coverage))if(this.coverage[base].id===nearest.id)this.coverage[base]=previous;this.fielder=nearest;}
   super.enableManualFielding(target);this.plan={...this.plan,fielderId:this.fielder.id};this.manual.deadline=Math.max(12,this.flight.stopTime+6);return this;
  }
  fieldBallAt(time){return this.flight?battedBallAt(this.flight,time):super.fieldBallAt(time);}
  get fieldingTarget(){
+  if(this.manual&&this.flight.ground&&this.clock>this.plan.time){
+   const lead=Math.min(.3,this.clock-this.plan.time);
+   return this.fieldBallAt(Math.min(this.flight.stopTime,this.clock+lead));
+  }
   if(this.manual&&!this.flight.ground&&this.clock>=Math.min(this.flight.landingTime,this.flight.wallTime??Infinity))
    return this.fieldBallAt(Math.min(this.flight.stopTime,this.clock+.3));
   return super.fieldingTarget;

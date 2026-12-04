@@ -16,11 +16,24 @@ test('game opening freezes the first pitch and pauses without consuming the anno
  p.begin({resumed:true});assert.equal(p.resumed,true);p.clear();assert.equal(p.active,false);assert.throws(()=>p.step(NaN));
 });
 
-test('only completed batting-side reviews request automatic next-pitch pacing',()=>{
- for(const teamId of['coral-club','navy-stars']){const g=new DeviceGame({teamId});g.start();g.finishPitch({kind:'strike'});const delay=automaticPitchDelay(g);assert.equal(delay,teamId==='coral-club'?1.05:null);
-  if(delay!==null){const n=g.match.pitchNumber;for(let i=0;i<30;i++)g.step(.05);assert.ok(g.clock>=delay);assert.equal(g.match.pitchNumber,n);assert.equal(g.next(),true);assert.equal(g.phase,'windup');}
+test('pitch results return both sides to their controls automatically',()=>{
+ for(const teamId of['coral-club','navy-stars']){const g=new DeviceGame({teamId});g.start();g.finishPitch({kind:'strike'});const delay=automaticPitchDelay(g);assert.equal(delay,g.userBatting?1.05:.65);
+  if(delay!==null){const n=g.match.pitchNumber;for(let i=0;i<30;i++)g.step(.05);assert.ok(g.clock>=delay);assert.equal(g.match.pitchNumber,n);assert.equal(g.next(),true);assert.equal(g.phase,g.userBatting?'windup':'pitch-ready');if(!g.userBatting){for(let i=0;i<100;i++)g.step(.05);assert.equal(g.pitch,null);assert.ok(g.releasePitch());}}
  }
  const g=new DeviceGame();g.start();for(let i=0;i<8;i++){g.finishPitch({kind:'strike'});g.next();}g.finishPitch({kind:'strike'});assert.equal(g.event.halfEnded,true);assert.equal(g.userBatting,false);assert.equal(automaticPitchDelay(g),2.2);
+});
+
+test('defensive outs move to the next batter, change sides on the third out and finish the game on the final out',()=>{
+ const game=new DeviceGame({teamId:'navy-stars',innings:1});
+ game.start();
+ for(let out=0;out<6;out++){
+  const previous=game.batter.id;
+  game.finishPitch({kind:'flyout'});
+  assert.equal(automaticPitchDelay(game),out%3===2?2.2:out<3?1:1.6);
+  game.next();
+  if(out<5)assert.notEqual(game.batter.id,previous);
+  assert.equal(game.phase,out===5?'final':out<2?'pitch-ready':'windup');
+ }
 });
 
 test('pause freezes automatic batting review time and cannot record another outcome',()=>{

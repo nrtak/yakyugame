@@ -2,6 +2,26 @@ import test from'node:test';import assert from'node:assert/strict';
 import{GroundDefense}from'./defense-play.mjs';import{FlightDefense}from'./flight-defense.mjs';import{DeviceGame}from'./device-game.mjs';import{fieldDirectionFromScreen,fieldTargetPosition}from'./defense-controls.mjs';import{fieldProject}from'./field-camera.mjs';import{captureMatchCheckpoint,resumeMatchCheckpoint}from'./match-save.mjs';
 import{fieldLocomotionPose}from'./field-motion.mjs';
 const options={teamId:'navy-stars',batterId:'coral-club-emma',target:{x:-40,y:115}};
+test('a tap guides the chosen defender to the intercept at running speed; steering takes over immediately',()=>{
+ for(const teamId of ['coral-club','navy-stars']){
+  const batterId=teamId==='coral-club'?'navy-stars-ryan':'coral-club-emma';
+  for(const [direction,angle,position] of [[-.65,0,'3B'],[0,40,'CF']]){
+   const play=new FlightDefense({teamId,batterId,contact:{quality:.65,launchAngle:angle,direction}}).enableManualFielding();
+   assert.equal(play.fielder.position,position);
+   assert.equal(play.state.trackingTarget,false);assert.equal(play.trackFieldingTarget(),true);
+   const start={...play.manual.point};play.step(.05);
+   assert.ok(Math.abs(Math.hypot(start.x-play.manual.point.x,start.y-play.manual.point.y)-1.2)<1e-6);
+   play.setFielderInput(0,0);const hold={...play.manual.point};play.step(.05);
+   assert.deepEqual(play.manual.point,hold);assert.equal(play.state.trackingTarget,false);
+   play.trackFieldingTarget();
+   for(let tick=0;tick<600&&play.state.moveEnabled;tick++)play.step(.02);
+   assert.ok(Number.isFinite(play.touchAt));assert.equal(play.state.trackingTarget,false);
+   assert.equal(play.trackFieldingTarget(),false);
+   if(angle){assert.ok(play.state.airCatch);}
+   else{play.step(.2);assert.ok(play.throwTo('1B'));}
+  }
+ }
+});
 function chase(play){const s=play.state,p=s.players.find(p=>p.id===s.activeFielderId),target=s.fieldingTarget;if(s.moveEnabled){const x=target.x-p.point.x,y=target.y-p.point.y,length=Math.hypot(x,y);play.setFielderInput(length>1?x/length:0,length>1?y/length:0);}play.step(.02);}
 test('manual fielding does not move the selected player or award possession without reaching the ball',()=>{
  const p=new GroundDefense(options).enableManualFielding(),initial=p.playerPoint(p.fielder);p.step(4);

@@ -1,4 +1,4 @@
-import {approvedFieldPose,APPROVED_FIELD_CAST} from './field-atlas.mjs';
+import {approvedFieldPose,APPROVED_FIELD_CAST,FIELD_STANDBY_CAST} from './field-atlas.mjs';
 import {CATCHER_CAST,catcherFieldPose} from './opposing-art.mjs';
 import {fieldLocomotionPose,fieldActionPose} from './field-motion.mjs';
 import {fieldControlPose} from './field-control-art.mjs';
@@ -25,7 +25,21 @@ export function poseGround(pose,p){const f=fieldPoseDefinition(pose),bag=f?.orig
 // The receiver may still be running from the other side of the thrower.
 // Select a directional drawing from the committed flight, not that moving body.
 const throwsRight=(s,p,receiver)=>(s.throwEnd??receiver?.point)?.x>(s.throwStart??p.point).x;
+function fieldStandbyPose(s,p){
+ const views=FIELD_STANDBY_CAST[p.id];
+ if(!views||!p.id.startsWith(s.teamId+'-')||p.moving||p.tagging||p.fieldAction)return null;
+ if(p.id===s.ballOwnerId||p.id===s.throwFromId||p.id===s.throwToId||p.id===s.fielderId)return null;
+ const catcher=p.position==='C';
+ if(p.throws!==(catcher?'R':'L'))return null;
+ const dx=s.ball.x-p.point.x,dy=s.ball.y-p.point.y;
+ if(Math.abs(dy)<1||Math.abs(dx)>Math.abs(dy))return null;
+ return views[dy>0?'rear':'front']??null;
+}
+
 export function liveFieldPose(s,p){
+ return fieldPlayPose(s,p)??fieldStandbyPose(s,p);
+}
+function fieldPlayPose(s,p){
  if(p.fieldAction)return fieldActionPose(s,p);
  const pivot=secondPivotPose(s,p);if(pivot)return pivot;
  const second=secondBasePose(s,p);if(second)return second;
