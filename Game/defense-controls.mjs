@@ -51,8 +51,10 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   if(!chase.hidden){
    const p=fieldProject(liveState.fieldingTarget),field=$('field').getBoundingClientRect(),game=$('game').getBoundingClientRect();
    const x=(p.x-camera.x)/camera.width,y=(p.y-camera.y)/camera.width*1600/960;
-   chase.hidden=x<0||x>1||y<0||y>(camera.viewHeight??960)/960;
-   chase.style.left=(field.left-game.left+x*field.width)+'px';chase.style.top=(field.top-game.top+y*field.height)+'px';
+   const edge=x<0||x>1||y<0||y>(camera.viewHeight??960)/960;
+   chase.classList.toggle('edge-chase',edge);
+   const markerX=edge?clampTarget(x,.15,.85):x,markerY=edge?clampTarget(y,.32,.62):y;
+   chase.style.left=(field.left-game.left+markerX*field.width)+'px';chase.style.top=(field.top-game.top+markerY*field.height)+'px';
   }
   const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!camera;
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);

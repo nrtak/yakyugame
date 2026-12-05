@@ -14,3 +14,11 @@ test('possession and safe/out cues follow real play state, not a predicted throw
  const late=new GroundDefense();while(late.clock<3.8)late.step(.01);late.throwTo('1B');while(!late.finished)late.step(.01);assert.equal(defenseFeedback(late.state).call,'SAFE');
  assert.equal(defenseFeedback({call:'no-force',possession:'free'}).call,'NO FORCE');assert.equal(defenseFeedback(null).call,'');
 });
+
+test('fielding feedback credits the actual pickup and gives multi-out plays priority',()=>{
+ const s={call:'out',airCatch:true,fielderId:'ken',ballOwnerId:'ken',players:[{id:'ken',name:'Ken'}]};
+ assert.equal(defenseFeedback(s).call,'FLY OUT');
+ assert.equal(defenseFeedback({...s,pickupAction:'dive'}).call,'DIVING CATCH');
+ assert.equal(defenseFeedback({...s,pickupAction:'dive',playType:'doubleplay'}).call,'DOUBLE PLAY');
+ assert.equal(defenseFeedback({...s,phase:'secured',call:null,pickupAction:'slide'}).possession,'Ken · Sliding stop');
+});

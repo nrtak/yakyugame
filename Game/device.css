@@ -226,6 +226,8 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #move-pad .move-knob{position:absolute;left:28%;top:28%;width:44%;height:44%;border-radius:50%;background:#b7ebf0bb;border:2px solid #e4fcff;transform:translate(var(--move-x,0px),var(--move-y,0px));pointer-events:none}
 #move-pad small{position:absolute;bottom:5px;width:100%;text-align:center;font-size:10px;font-weight:850;color:white;pointer-events:none}
 #field-chase{position:absolute;z-index:1;width:68px;height:60px;min-height:44px;transform:translate(-50%,-60%);border:0;padding:0;background:transparent;box-shadow:none;touch-action:manipulation}
+#field-chase.edge-chase{width:90px;height:44px;background:#ffe07b;border:2px solid white;color:#16354b;border-radius:24px;box-shadow:0 2px 6px #142c4c55}
+#field-chase.edge-chase::after{content:"Chase ball";font:800 14px system-ui}
 #field-chase:focus-visible{outline:3px solid white;border-radius:50%}
 #move-pad[aria-disabled=true]{opacity:.5}
 .menu-open #field-targets,.menu-open #field-chase,.menu-open #move-pad{display:none}
@@ -463,4 +465,71 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
   box-shadow:none;
   text-shadow:none;
  }
+}
+@media (pointer:coarse) {
+ /* Keep WebKit at game scale when a picker or profile field receives focus. */
+ #game #overlay :is(select,input) {font-size:16px}
+}
+
+/* Mode selection shares the clubhouse's daylight, team art and scoreboard typography. */
+#overlay .card:not([data-screen=home]) {
+ --paper:#eef7fb;--heading:#102e46;--border:#879fac;
+ background:linear-gradient(125deg,#e4f3fd,#f9fbff 62%,#fff3df);
+ font:500 16px/1.42 system-ui,sans-serif;
+}
+#overlay .panel-header {
+ background:linear-gradient(90deg,#102d46 8%,#113247b8 49%,#17334b15),url('assets/menu-single-game-ballpark.png') center 52%/cover;
+}
+#overlay .panel .panel-header {min-height:clamp(78px,17dvh,144px)}
+#overlay .panel label,#menu .matchup-fields label,#menu .matchup-more label {font:750 15px/1.3 system-ui;color:#183950}
+#overlay .card:not([data-screen=home]) :is(select,input) {font:600 16px/1.25 system-ui;background:#fff;border-color:#8da6b3}
+#overlay .card .hint,#overlay .panel-intro,#overlay .settings-grid small {font-size:14px;line-height:1.45;color:#3a5569}
+#overlay .panel-header button.quiet {font:750 15px/1.1 system-ui}
+#menu .matchup-art {isolation:isolate;overflow:hidden}
+.matchup-captains {position:absolute;inset:0;z-index:-1;background:url('assets/menu-a3-emma-ryan-v1.png') center 29%/auto 88% no-repeat}
+.matchup-captains::after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#0a2037 0%,#0a203787 23%,transparent 56%)}
+#menu .matchup-teams {gap:8px;align-items:center;justify-content:space-between}
+#menu .matchup-teams b {font:italic 900 clamp(19px,3vw,38px)/1 system-ui;background:#9f3d37;color:white;padding:8px 13px;border-radius:10px}
+#menu[data-home-team=navy-stars] b:has(#home-label),#menu[data-home-team=coral-club] b:has(#away-label){background:#1b4363}
+#menu .matchup-teams small {display:block;font:750 11px/1.2 system-ui;letter-spacing:.08em;color:white;margin-top:4px}
+#menu .menu-content {background:linear-gradient(135deg,#e4f4ff,#fff9ec)}
+#menu .panel-header {background:transparent;color:var(--heading)}
+#overlay #menu #matchup-title{color:var(--heading)!important}
+#menu #matchup-back {color:#17374b;background:#f6fcff;border:1px solid #8ba5b7;text-shadow:none;font-size:15px}
+#menu summary {font-size:15px}
+#menu .venue-badge,#menu #matchup-length {color:white;font:700 14px/1.3 system-ui}
+#overlay .panel :is(#practice-start,#fielding-start,#cup-play,#derby-start),#menu #start {border-radius:30px;font-size:17px}
+.story-opening {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(12px,2vw,24px);align-items:start}
+#overlay #story-hub article.story-briefing {
+ padding:clamp(14px,2vw,22px);background:linear-gradient(0deg,#102f49 8%,#163950eb 55%,#122f42b3),url('assets/menu-story-park.png') center/cover;color:white;
+}
+.story-opening .story-briefing .eyebrow {color:#ffdc8b}
+.story-opening :is(#story-chapter-title,#story-theme,#story-scene-count){color:white}
+.story-opening #story-chapter-title {font:italic 900 clamp(22px,2.7vw,34px)/1.05 system-ui}
+.story-opening .story-scene {grid-template-columns:minmax(62px,.5fr) minmax(0,1.3fr);gap:8px;min-height:0}
+.story-opening .story-scene:has(img[hidden]) {grid-template-columns:1fr}
+.story-opening .story-scene img {width:100%;height:clamp(105px,24dvh,160px)}
+.story-opening .story-dialogue li {background:#f2f8fc;color:#16354c}
+.story-opening .story-scene-controls button {margin:0;background:#20465f;color:white;border:1px solid #8fb1c5}
+.story-choices {padding:12px 14px;border:1px solid #b4cddc;border-radius:15px;background:#ffffffbb}
+.story-choices .story-heading,.story-choices .story-focus-label {margin:0 0 8px}
+.story-choices .story-heading {display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.story-choices #story-standing {order:-1;padding:0;background:none;color:#294e65}
+.story-choices select {width:100%;margin:0}
+#overlay .story-choices #story-play {border-radius:30px}
+#overlay .story-route {margin-top:12px}
+#overlay #competitions .competition-actions button {display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;min-height:clamp(112px,31dvh,210px)!important;padding:14px;border-radius:15px;background:linear-gradient(0deg,#0a243bec 12%,#0a243b8c 52%,transparent),var(--event-art) center/cover;color:white}
+.competition-actions #open-derby {--event-art:url('assets/menu-single-game-ballpark.png')}
+.competition-actions #open-cup {--event-art:url('assets/menu-competition-cup.png')}
+.competition-actions #open-collection {--event-art:url('assets/menu-story-park.png')}
+.competition-actions strong {font:italic 850 clamp(19px,2.4vw,30px)/1.12 system-ui}
+.competition-actions span {font-size:14px;margin-top:5px;color:#fff5d8}
+#overlay :is(#practice-menu,#fielding-menu) .panel-header {background:linear-gradient(90deg,#102d46 8%,#113247aa 55%,transparent),url('assets/menu-story-park.png') center 60%/cover}
+#overlay :is(#practice-menu,#fielding-menu) label {display:grid;gap:5px;max-width:32rem}
+#overlay :is(#practice-menu,#fielding-menu,#competitions) > p {max-width:68ch}
+@media(orientation:portrait) {
+ .story-opening {grid-template-columns:1fr}
+ #menu .matchup-art {flex-basis:clamp(152px,27dvh,240px)}
+ .matchup-captains {background-size:auto 97%;background-position:72% top}
+ #menu .matchup-teams {justify-content:flex-start}
 }

@@ -51,7 +51,7 @@ function refreshProfile(){
  $('settings-player').textContent=p.name+' · PREFERENCES';$('settings-save-note').textContent=p.id?'Changes save automatically for this player.':'Guest changes last for this session.';
  $('difficulty').value=prefs.difficulty;$('sensitivity').value=prefs.sensitivity;$('assistance').value=prefs.assisted?'on':'off';$('menu-motion').value=prefs.reducedMotion?'off':'on';$('team').value=prefs.teamId;
  $('innings').value=String(prefs.innings);$('home-team').value=prefs.homeTeamId;$('matchup-innings').value=$('innings').value;$('matchup-innings').disabled=$('innings').disabled;
- const home=TEAMS.find(t=>t.id===prefs.homeTeamId),away=TEAMS.find(t=>t.id!==home.id);$('venue').textContent=venueName(home);$('home-label').textContent=home.short;$('away-label').textContent=away.short;$('matchup-length').textContent=gameFormatLabel(prefs.innings);$('matchup-title').textContent=seriesMode?'Rivalry Series':cupMode?'Club Cup':'Single Game';
+ const home=TEAMS.find(t=>t.id===prefs.homeTeamId),away=TEAMS.find(t=>t.id!==home.id);$('venue').textContent=venueName(home);$('menu').dataset.homeTeam=home.id;$('home-label').textContent=home.short;$('away-label').textContent=away.short;$('matchup-length').textContent=gameFormatLabel(prefs.innings);$('matchup-title').textContent=seriesMode?'Rivalry Series':cupMode?'Club Cup':'Single Game';
  $('game').classList.toggle('reduced-motion',prefs.reducedMotion);
  $('game').style.setProperty('--venue-image','url("'+SCENE_ASSETS[STADIUM_ART[prefs.homeTeamId]]+'")');
  const saved=matchSaves.read(p.id);$('resume-saved').hidden=$('saved-summary').hidden=!saved;if(saved){const m=saved.checkpoint.match;$('saved-summary').textContent=(m.half===0?'Top ':'Bottom ')+m.inning+' · '+m.score.join('–')+' · Current pitch restarts';}
@@ -83,7 +83,7 @@ function draw(){
  if(storySpotlight.activity){storySpotlight.draw();return;}
  if(competitions.activity){renderer.draw(competitions.activity.sceneState());return;}
  if(practice){renderer.draw(practice.sceneState());return;}
- if(['field','steal'].includes(game.phase)||(game.phase==='review'&&lastField)){const s=game.defense??lastField;renderer.drawDefense({...s,controlRail:true,reducedMotion:reduceEffects||motionPreference.matches,showCall:false,showReviewNotice:false,throwTargets:!game.viewingBatting,runnerNames:Object.fromEntries(s.runners.map(r=>[r.id,playerById(r.id).name]))});defenseControls.position(renderer.metrics.defenseCamera,s);return;}
+ if(['field','steal'].includes(game.phase)||(game.phase==='review'&&lastField)){const s=game.defense??lastField;renderer.drawDefense({...s,controlRail:true,reducedMotion:reduceEffects||motionPreference.matches,showCall:false,showReviewNotice:false,followAction:Boolean(s.flightType||s.stealRunnerId),throwTargets:!game.viewingBatting,runnerNames:Object.fromEntries(s.runners.map(r=>[r.id,playerById(r.id).name]))});defenseControls.position(renderer.metrics.defenseCamera,s);return;}
  if(!game.viewingBatting&&game.phase!=='menu'){pitching();return;}
  renderer.draw(game.sceneState());
 }
