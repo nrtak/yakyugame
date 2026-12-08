@@ -1,10 +1,37 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {StorySpotlight,spotlightFor} from './story-spotlight.mjs';
+import {createStorySpotlightUI} from './story-spotlight-ui.mjs';
 import {storyFocusProgress,storyGameSummary,storyChapter} from './rivalry-story.mjs';
 import {startSeries,prepareSeriesMatch,recordSeriesMatch,chooseStoryFocus,recordStorySpotlight,normalizeProgression} from './tournament-progress.mjs';
 import {createMatch,applyOutcome} from './match-engine.mjs';
 import {createProfileStore} from './player-profiles.mjs';
 const start=(team='coral-club')=>startSeries(null,{id:'arc',teamIds:['coral-club','navy-stars'],userTeamId:team,innings:3,story:true});
+test('each fielding episode loads its actual runner and gives the right instruction after pickup',async()=>{
+ const nodes=new Map(),previous=globalThis.document;
+ globalThis.document={hidden:false,getElementById(id){
+  if(!nodes.has(id))nodes.set(id,{addEventListener(){},classList:{toggle(){}},style:{},dataset:{}});
+  return nodes.get(id);
+ }};
+ try{
+  for(const teamId of ['navy-stars','coral-club']){
+   let loaded;
+   const ui=createStorySpotlightUI({
+    profiles:{current:{id:'tester',progression:{activeSeries:{id:'series',userTeamId:teamId,story:true,games:[{}]}}}},
+    renderer:{prepareDefense:(team,options)=>{loaded={team,ids:options.runnerIds};}},
+    defenseControls:{render(){}},onStart(){},update(){},overlay(){}
+   });
+   await ui.start();
+   const session=ui.activity;
+   assert.deepEqual(loaded,{team:teamId,ids:[session.offense.players[0].id]});
+   if(teamId==='navy-stars')session.play.step(session.play.flight.landingTime+.1);
+   session.trackFieldingTarget();
+   for(let tick=0;tick<600&&!session.defense.canThrow&&!session.play.finished;tick++)session.step(1/30);
+   assert.equal(session.defense.canThrow,true);
+   ui.update();
+   assert.match(nodes.get('message').textContent,teamId==='navy-stars'?/Tap a base to throw/:/Tap FIRST/);
+  }
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
 function completed(f){let m=createMatch({innings:3,homeTeamId:f.homeTeamId});while(!m.over)m=applyOutcome(m,{kind:'groundout'}).match;return m;}
 function afterGame(team='coral-club',focusId='contact'){let p=chooseStoryFocus(start(team),{seriesId:'arc',focusId}),next=prepareSeriesMatch(p,'first'),m=completed(next.fixture);return recordSeriesMatch(next.progress,{matchId:'first',teamIds:m.teamIds,score:m.score,over:true,storyMatch:m});}
 function playSpotlight(team,move=true,throwBall=true){const p=new StorySpotlight(team);p.start();let n=0;while(p.phase==='field'&&n++<1600){const s=p.defense;if(move&&s.moveEnabled){const a=s.players.find(p=>p.id===s.activeFielderId),x=s.fieldingTarget.x-a.point.x,y=s.fieldingTarget.y-a.point.y,d=Math.hypot(x,y);p.setFielderInput(d>1?x/d:0,d>1?y/d:0);}if(throwBall&&s.canThrow)p.throwTo('1B');p.step(.02);}assert.ok(n<1600);return p;}

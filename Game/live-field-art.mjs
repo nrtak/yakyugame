@@ -54,6 +54,12 @@ function fieldPlayPose(s,p){
  if(APPROVED_FIELD_CAST[p.id]&&p.id.startsWith(s.teamId+'-')){
   const pose=action=>approvedFieldPose(p.id,p.throws,action),receiver=s.players.find(x=>x.id===s.throwToId);
   if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||s.clock>=s.catchAt-.35))return pose('catch');
+  // A user-controlled fielder can set the glove before the outcome is known.
+  if(s.moveEnabled&&p.id===s.activeFielderId&&!p.moving&&s.phase==='airborne'&&s.landingAt-s.clock<1.15&&
+     s.fieldingTarget&&Math.hypot(p.point.x-s.fieldingTarget.x,p.point.y-s.fieldingTarget.y)<6){
+   const waiting=pose('catch');
+   if(waiting&&!waiting.containsBall)return waiting;
+  }
   const steppedThrow=fieldThrowPose(s,p);if(steppedThrow)return steppedThrow;
   const control=fieldControlPose(s,p);if(control)return control;
   const holdingCatch=s.phase==='secured'&&s.possession==='receiving-glove'&&s.ballOwnerId===p.id;
@@ -102,6 +108,13 @@ export function liveBallPoint(s,poses){
   return{x:ground.x+offset.x*q**4,y:ground.y-s.ball.z*1.2+(offset.y+(s.catchHeight??6)*1.2)*q**4};
  }
  const incoming=poses.get(s.fielderId);
+ if(s.moveEnabled&&s.phase==='airborne'&&incoming?.action==='catch'){
+  const fielder=s.players.find(p=>p.id===s.fielderId),foot=fieldProject(fielder.point),glove=poseLandmark(incoming,foot);
+  const t=Math.max(0,Math.min(1,(1.15-(s.landingAt-s.clock))/.24)),blend=t*t*(3-2*t);
+  const freeY=ground.y-s.ball.z*1.2;
+  const gloveY=glove.y-Math.max(0,s.ball.z-8)*1.2;
+  return{x:ground.x+(glove.x-foot.x)*blend,y:freeY+(gloveY-freeY)*blend};
+ }
  if(s.phase==='airborne'&&s.airCatch&&typeof incoming==='object'&&incoming?.action==='catch'){
   const q=Math.min(1,s.clock/s.catchAt),fielder=s.players.find(p=>p.id===s.fielderId),at=poseLandmark(incoming,fieldProject(fielder.point));
   return{x:ground.x+(at.x-ground.x)*q**8,y:ground.y-s.ball.z*1.2+(at.y-ground.y+s.ball.z*1.2)*q**8};

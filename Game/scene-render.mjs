@@ -239,13 +239,30 @@ export const FIELD_PLAY_HEIGHT=760;
 export function defensiveFieldCamera(s,ballPoint){
  return cameraForFocus(defensiveCameraFocus(s,ballPoint),s);
 }
+function catchProximity(s){
+ if(!s.throwTargets||s.stealRunnerId||s.tagMotion)return 0;
+ const receiving=s.phase==='throw'||s.possession==='receiving-glove';
+ const chasing=s.moveEnabled||s.phase==='airborne'||s.phase==='approach';
+ const holding=Boolean(s.ballOwnerId);
+ if(!receiving&&!chasing&&!holding)return 0;
+ const id=receiving?s.throwToId:s.ballOwnerId??s.activeFielderId??s.fielderId;
+ const fielder=s.players.find(p=>p.id===id);
+ if(!fielder)return 0;
+ // Feet on the diamond. Tighten during the approach, including while the
+ // catch is still undecided. The focus bounds separately protect the high ball.
+ const distance=Math.hypot(s.ball.x-fielder.point.x,s.ball.y-fielder.point.y,s.ball.z??0);
+ const t=clamp((100-distance)/72,0,1);
+ return t*t*(3-2*t);
+}
 function cameraForFocus(focus,s){
  const xs=focus.map(p=>p.x),ys=focus.map(p=>p.y),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
  const aspect=(s.controlRail?FIELD_PLAY_HEIGHT:960)/1600;
  if(s.followAction||s.throwTargets){
   const contest=s.airCatch&&s.ballOwnerId||s.tagMotion||s.stealRunnerId||s.possession==='receiving-glove';
-  const width=Math.max(contest?530:670,right-left+150,(bottom-top+150)/aspect),height=width*aspect;
-  return{x:(left+right-width)/2,y:(top+bottom-height)/2-10,width,height};
+  const close=catchProximity(s),wide=contest?530:670;
+  const padding=150-120*close;
+  const width=Math.max(wide+(250-wide)*close,right-left+padding,(bottom-top+padding)/aspect),height=width*aspect;
+  return{x:(left+right-width)/2,y:(top+bottom-height)/2-10*(1-close),width,height};
  }
  const width=Math.max(1150,right-left+200,(bottom-top+240)/aspect),height=width*aspect;
  const x=clamp((left+right-width)/2,Math.min(0,1536-width),Math.max(0,1536-width));
@@ -271,7 +288,8 @@ export function createDefensiveCameraTracker(){
   let width=old.width+(target.width-old.width)*q;
   // The desired frame already has broad actor margins. This smaller emergency
   // inset prevents a momentary hand/glove-anchor change from forcing a zoom jump.
-  for(const p of focus)width=Math.max(width,Math.abs(p.x-center.x)*2+40,(Math.abs(p.y-center.y)*2+40)/aspect);
+  const inset=40-24*catchProximity(s);
+  for(const p of focus)width=Math.max(width,Math.abs(p.x-center.x)*2+inset,(Math.abs(p.y-center.y)*2+inset)/aspect);
   const height=width*aspect,camera={x:center.x-width/2,y:center.y-height/2,width,height};
   previous={key,clock:s.clock,camera};return{...camera};
  }
@@ -372,7 +390,11 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
    if(pose&&art[fieldPoseDefinition(pose).asset]){const a=fieldPoseDefinition(pose),k=art[a.asset].naturalWidth/(a.sourceWidth??1536),foot=poseGround(pose,p);sprite(art[a.asset],a.rect.map(n=>n*k),a.anchor.map(n=>n*k),[foot.x,foot.y],(a.scale??LIVE_FIELD_SCALE)/k,a.mask?.map(p=>p.map(n=>n*k)));}
    else{
     const coral=p.id.startsWith('coral-club-');
-    c.save();c.translate(q.x,q.y-14*guideUnit);c.scale(guideUnit,guideUnit);
+    // Position markers normally have a minimum touch-screen reading size.
+    // A defender at the ball should also grow with the close camera.
+    const featured=s.throwTargets&&!runner&&(p.id===s.activeFielderId||p.id===s.ballOwnerId||p.id===s.throwToId||p.id===s.fielderId);
+    const unit=featured?Math.max(guideUnit,1):guideUnit;
+    c.save();c.translate(q.x,q.y-14*unit);c.scale(unit,unit);
     c.fillStyle=coral?'#a73132':'#193d69';c.strokeStyle='white';c.lineWidth=1.5;c.lineJoin='round';
     c.beginPath();
     if(runner){

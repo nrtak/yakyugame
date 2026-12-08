@@ -77,6 +77,54 @@ test('fair contact opens close for either team and tightens on the fly catch',()
  }
 });
 
+test('manual defense frames the glove and the incoming fly before recording the out',()=>{
+ const play=new FlightDefense({teamId:'coral-club',batterId:'navy-stars-ryan',contact:{quality:.58,direction:.22,launchAngle:35}});
+ play.enableManualFielding();
+ play.trackFieldingTarget();
+ const tracker=createDefensiveCameraTracker(),frames=[];
+ for(let tick=0;tick<600&&!play.finished;tick++){
+  const s={...play.state,controlRail:true,throwTargets:true,followAction:true};
+  const player=s.players.find(p=>p.id===s.activeFielderId);
+  const ball=ballFor(s),camera=tracker.sample(s,ball);
+  frames.push({s,camera,ball,feet:fieldProject(player.point),pose:liveFieldPose(s,player)});
+  if(s.phase==='caught')break;
+  play.step(1/60);
+ }
+ const before=frames.at(-13),caught=frames.at(-1);
+ assert.equal(before.s.phase,'airborne');
+ assert.equal(before.s.possession,'free');
+ assert.equal(before.s.playOuts,0);
+ assert.equal(before.pose?.action,'catch');
+ assert.ok(before.camera.width<470,'Close enough to see the catch a fifth of a second before contact');
+ assert.equal(caught.s.phase,'caught');
+ assert.equal(caught.s.playOuts,1);
+ assert.ok(caught.camera.width<440);
+ for(const frame of [before,caught]){
+  assert.ok(inside(frame.ball,frame.camera));
+  assert.ok(inside(frame.feet,frame.camera));
+ }
+});
+
+test('the fielding camera stays on the thrower while the ball is still in hand',()=>{
+ const play=new GroundDefense({teamId:'coral-club',batterId:'navy-stars-ryan',target:{x:-40,y:115},runnerTime:9});
+ play.enableManualFielding();play.trackFieldingTarget();
+ const tracker=createDefensiveCameraTracker();let beforeThrow,frames=0;
+ for(let i=0;i<300;i++){
+  const s={...play.state,followAction:true,throwTargets:true,controlRail:true};
+  const b=ballFor(s),camera=tracker.sample(s,b);
+  if(s.phase==='throw')break;
+  if(s.phase==='transfer'){
+   assert.equal(s.possession,'throwing-hand');
+   assert.ok(inside(b,camera));
+   assert.ok(camera.width<beforeThrow*1.2,'The view widened before the throw left the hand');
+   frames++;
+  }
+  if(play.canThrow&&!play.throw&&play.clock>2.8){beforeThrow=camera.width;assert.ok(play.throwTo('1B'));}
+  play.step(1/60);
+ }
+ assert.ok(frames>=10);
+});
+
 test('steal camera picks up the moving runner and covers the play at the bag',()=>{
  const game=new DeviceGame();
  game.start();game.match.bases[0]='coral-club-emi';
