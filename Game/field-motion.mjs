@@ -9,7 +9,8 @@ export function fieldMotionDirection(v){
  return v.y>=0?(v.x>=0?'home-first':'first-second'):(v.x<0?'second-third':'third-home');
 }
 export function sampleFieldLocomotion(clip,s,p){
- if(p.tagging||s.ballOwnerId===p.id||clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0))return null;
+ const carrying=p.moving&&((s.phase==='carry'&&s.possession==='fielding-glove')||s.possession==='receiving-glove');
+ if(p.tagging||(s.ballOwnerId===p.id&&!carrying)||clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0))return null;
  const elapsed=s.clock-(p.controlled&&p.moving?p.motionStartAt:p.motionEndAt),hasTravel=Math.hypot(p.motion?.x??0,p.motion?.y??0)>1e-7;
  const stopping=!p.moving&&hasTravel&&Number.isFinite(elapsed)&&elapsed>=0&&elapsed<clip.settleDuration;
  // Keep the approach heading through the stop and ready hold; an instant

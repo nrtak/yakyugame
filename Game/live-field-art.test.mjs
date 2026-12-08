@@ -2,6 +2,66 @@ import {suspendApprovedFieldRegistries} from './test-rig-isolation.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {GroundDefense} from './defense-play.mjs';
 import {liveFieldPose,fieldProject,poseLandmark,liveBallPoint,LIVE_FIELD_SCALE,poseGround} from './live-field-art.mjs';
 import {FlightDefense} from './flight-defense.mjs';
+import {APPROVED_FIELD_CAST,approvedFieldPose} from './field-atlas.mjs';
+import {rigDefenseSettings} from './rig-defense-settings.mjs';
+
+test('the flight targets the final glove whether a receiver plants before or after the catch',()=>{
+ for(const [teamId,batterId,target,base,movingAtCatch] of [
+  ['coral-club','navy-stars-ryan',{x:-61,y:65},'2B',false],
+  ['navy-stars','coral-club-emma',{x:-30,y:90},'3B',true]
+ ]){
+  const play=new GroundDefense({teamId,batterId,target,ballTravel:.36,runnerTime:8,...rigDefenseSettings(teamId)});
+  play.step(play.collectAt+.01);assert.equal(play.throwTo(base),true);
+  const arrival=play.throw.catchAt;play.step(play.throw.releaseAt+.00001-play.clock);
+  const poses=s=>new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,v])=>v));
+  const s=play.state;assert.equal(s.players.find(p=>p.id===s.throwToId).moving,true);
+  const targetPoint=liveBallPoint({...s,throwProgress:1},poses(s));
+  while(play.clock<arrival-.015){
+   play.step(.01);const step=play.state;
+   assert.deepEqual(liveBallPoint({...step,throwProgress:1},poses(step)),targetPoint);
+  }
+  play.step(arrival+.00001-play.clock);const caught=play.state;
+  const p=caught.players.find(p=>p.id===caught.ballOwnerId),pose=liveFieldPose(caught,p);
+  assert.equal(p.moving,movingAtCatch);assert.equal(pose.action,movingAtCatch?'runA':'receive');
+  const atGlove=liveBallPoint(caught,poses(caught));assert.ok(Math.hypot(atGlove.x-targetPoint.x,atGlove.y-targetPoint.y)<.01);
+ }
+});
+
+test('Ryan and Dylan chase diagonally away with their own alternating rear strides',()=>{
+ for(const [id,teamId] of [['navy-stars-ryan','navy-stars'],['coral-club-dylan','coral-club']]){
+  const p={id,throws:'R',gloveHand:'L',point:{x:5,y:70},moving:true,motionStartAt:1,motion:{x:4,y:5}};
+  const s={phase:'approach',teamId,players:[p],clock:1.05,ball:p.point};
+  const a=liveFieldPose(s,p),b=liveFieldPose({...s,clock:1.2},p);
+  assert.equal(a.action,'runRearRightA');assert.equal(b.action,'runRearRightB');
+  assert.equal(a.asset,b.asset);assert.notDeepEqual(a.rect,b.rect);assert.equal(b.gloveHand,'L');
+  for(const motion of [{x:-4,y:5},{x:0,y:5},{x:4,y:0}])assert.equal(liveFieldPose(s,{...p,motion}),null);
+ }
+});
+
+test('both teams recover after a supported throw without moving its release point',()=>{
+ let checked=0;
+ for(const id of Object.keys(APPROVED_FIELD_CAST)){
+  const release=approvedFieldPose(id,'R','throw');
+  if(!release||!approvedFieldPose(id,'R','recovery'))continue;
+  const teamId=id.slice(0,id.lastIndexOf('-')),p={id,throws:'R',gloveHand:'L',position:'SS',point:{x:0,y:80}};
+  const s={teamId,players:[p],throwFromId:id,throwToId:'receiver',throwStart:p.point,throwEnd:{x:64,y:64},ball:p.point,phase:'throw',possession:'free',throwReleaseAt:1,throwProgress:0};
+  const before=liveFieldPose({...s,clock:1},p),after=liveFieldPose({...s,clock:1.25},p);
+  assert.equal(before.action,'throw');assert.equal(after.action,'recovery');assert.equal(after.asset,before.asset);
+  assert.deepEqual(liveBallPoint(s,new Map([[id,after]])),poseLandmark(release,fieldProject(p.point),'hand'));
+  checked++;
+ }
+ assert.equal(checked,12);
+});
+
+test('a fielder carrying to a base keeps running and keeps possession on the glove',()=>{
+ for(const [id,teamId,hand] of [['coral-club-emma','coral-club','L'],['navy-stars-ken','navy-stars','R']]){
+  const p={id,position:'SS',throws:hand,gloveHand:hand==='L'?'R':'L',point:{x:0,y:40},moving:true,motion:{x:1,y:-8},motionStartAt:1,motionEndAt:2};
+  const s={teamId,phase:'carry',players:[p],clock:1.05,ball:p.point,ballOwnerId:id,throwFromId:id,throwToId:id,possession:'fielding-glove'};
+  const first=liveFieldPose(s,p),next=liveFieldPose({...s,clock:1.19},p);
+  assert.match(first.action,/^run/);assert.notDeepEqual(first.rect,next.rect);
+  assert.deepEqual(liveBallPoint(s,new Map([[id,first]])),poseLandmark(first,fieldProject(p.point),'glove'));
+ }
+});
 
 test('Clara gathers, transfers and throws with her own right glove and left bare release',(t)=>{suspendApprovedFieldRegistries(t);
  const context={teamId:'navy-stars',batterId:'coral-club-emma'},id='navy-stars-mia';

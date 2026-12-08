@@ -18,7 +18,7 @@ export function sampleSecondPivot(c,s,p){
   else{action='follow';q=clamp((dt-c.extractDuration-c.turnDuration-c.throwDuration)/c.followDuration);}
  }else{
   const from=s.players.find(x=>x.id===s.throwFromId);
-  if(s.target!=='2B'||s.throwToId!==p.id||s.throwForceRunnerId==null||from?.position!=='1B'||!s.throwStart||Math.abs(wrap(heading(s.throwStart,bag)-c.yawDegrees))>c.tolerance||!Number.isFinite(s.throwCatchAt)||!Number.isFinite(s.throwReleaseAt)||!Number.isFinite(p.motionEndAt)||p.motionEndAt>s.throwReleaseAt-c.receiveDuration+1e-8)return null;
+  if(s.target!=='2B'||s.throwToId!==p.id||s.throwForceRunnerId==null||from?.position!=='1B'||!s.throwStart||Math.abs(wrap(heading(s.throwStart,bag)-c.yawDegrees))>c.tolerance||!Number.isFinite(s.throwCatchAt)||!Number.isFinite(s.throwReleaseAt)||!Number.isFinite(p.motionEndAt)||p.motionEndAt>s.throwCatchAt-c.receiveDuration+1e-8)return null;
   action=s.clock<s.throwCatchAt?'receive':'secure';q=action==='receive'?clamp((s.clock-s.throwCatchAt+c.receiveDuration)/c.receiveDuration):clamp((s.clock-s.throwCatchAt)/c.secureDuration);
  }
  const seq=c.frames.filter(f=>f.action===action),f=seq.reduce((a,b)=>!a||Math.abs(b.phase-q)<Math.abs(a.phase-q)?b:a,null),catchFrame=c.frames.find(f=>f.action==='receive'&&f.phase===1),release=c.frames.find(f=>f.action==='throw'&&f.phase===c.releasePhase);if(!f||!catchFrame||!release)return null;

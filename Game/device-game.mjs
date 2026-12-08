@@ -93,6 +93,6 @@ export class DeviceGame {
   const cpuSwings=!this.viewingBatting&&this.cpu&&!['ball','strike'].includes(this.cpu.kind),swingAt=cpuSwings&&this.pitch?Math.max(0,this.pitch.duration-SWING_LEAD):this.swingAt;
   const play=this.phase==='contact'?this.inning.pending:null;
   return {venue:this.venue,homeTeamId:this.homeTeamId,liveDefense:true,phase:this.phase==='contact'?'hit':this.phase==='review'?'result':this.phase,clock:this.clock,elapsed:this.elapsed,pitch:this.pitch,aim:this.aim,swingAt,result:this.contact,pitchOutcome:this.contact??this.cpu??this.event,battedPoint:play?.fieldBallAt(play.clock),groundContact:play?.flight.ground,batterId:batter.id,batterName:batter.name,batterHand:batter.bats,pitcherId:pitcher.id,pitcherName:pitcher.name,pitcherHand:pitcher.throws,catcherId:catcher.id,catcherName:catcher.name,teamColor:team.color};}
- pause(){if(!['menu','final'].includes(this.phase)){this.inning.setFielderInput(0,0);this.paused=true;}}
+ pause(){if(!['menu','final'].includes(this.phase)){if(!this.defense?.trackingTarget)this.inning.setFielderInput(0,0);this.paused=true;}}
  resume(){this.paused=false;}
 }

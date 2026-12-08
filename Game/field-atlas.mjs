@@ -88,6 +88,21 @@ for(const [id,key,height,anchor,glove,hand]of [
  APPROVED_FIELD_ASSETS[key]='assets/scene-'+id+'-field-throw-10-30-v1.png';
  APPROVED_FIELD_CAST[id].poses.throw={asset:key,sourceWidth:1403,rect:[0,0,1403,height],anchor,glove,hand,scale:.12,direction:'right',camera:'front'};
 }
+// Two independently drawn strides viewed from behind, running toward right field.
+for(const [id,asset,file,sourceWidth,scale,frames] of [
+ ['navy-stars-ryan','navyRyanRunRearRight','scene-navy-stars-ryan-rear-right-v2.png',1586,.157,[
+  {rect:[246,95,386,805],anchor:[391,891],glove:[289,477],hand:[601,330]},
+  {rect:[1048,95,349,797],anchor:[1152,891],glove:[1321,299],hand:[1248,530]}]],
+ ['coral-club-dylan','coralDylanRunRearRight','scene-coral-club-dylan-rear-right-v2.png',1774,.154,[
+  {rect:[299,45,387,822],anchor:[427,859],glove:[316,370],hand:[661,273]},
+  {rect:[1173,45,342,804],anchor:[1251,859],glove:[1452,235],hand:[1396,476]}]]
+]){
+ APPROVED_FIELD_ASSETS[asset]='assets/'+file;
+ const poses=APPROVED_FIELD_CAST[id].poses;
+ for(const [i,action] of ['runRearRightA','runRearRightB'].entries()){
+  poses[action]={...frames[i],asset,sourceWidth,scale,camera:'rear-right'};
+ }
+}
 export function approvedFieldPose(id,throwHand,action){
  const cast=APPROVED_FIELD_CAST[id],template=FIELD_TEMPLATES[cast?.template],pose=cast?.poses?.[action]??template?.poses[action];
  if(!cast||template.throws!==throwHand||!pose)return null;

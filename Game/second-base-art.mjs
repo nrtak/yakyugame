@@ -6,7 +6,7 @@ export function sampleSecondBase(clip,s,p){
  if(clip.id!==p.id||clip.teamId!==s.teamId||p.throws!=='R'||p.gloveHand!=='L'||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0)||p.moving||s.airCatch||p.position!=='2B'||p.covering!=='2B'||s.target!=='2B'||s.throwToId!==p.id||s.throwForceRunnerId!=null||!s.throwStart||!s.throwEnd)return null;
  const from=s.players.find(p=>p.id===s.throwFromId);if(from?.position!=='1B')return null;
  const heading=Math.atan2(s.throwStart.x-p.point.x,-(s.throwStart.y-p.point.y))*180/Math.PI;if(Math.abs((heading-clip.yawDegrees+540)%360-180)>15)return null;
- if(!Number.isFinite(s.throwCatchAt)||!Number.isFinite(s.throwReleaseAt)||!Number.isFinite(p.motionEndAt)||p.motionEndAt>s.throwReleaseAt-clip.receiveDuration+1e-8)return null;
+ if(!Number.isFinite(s.throwCatchAt)||!Number.isFinite(s.throwReleaseAt)||!Number.isFinite(p.motionEndAt)||p.motionEndAt>s.throwCatchAt-clip.receiveDuration+1e-8)return null;
  const motion=s.tagMotion?.holderId===p.id?s.tagMotion:null;let action,q;
  if(motion&&s.clock>=motion.startedAt){
   if(!motion.zone||Math.abs(motion.zone.offset.x-clip.tagRule.offset.x)>1e-6||Math.abs(motion.zone.offset.y-clip.tagRule.offset.y)>1e-6||Math.abs(motion.zone.radius-clip.tagRule.radius)>1e-6||Math.abs(motion.zone.windupSeconds-clip.tagDuration)>1e-6)return null;

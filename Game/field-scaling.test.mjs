@@ -41,7 +41,10 @@ test('scaled right, left and catcher releases keep the live ball at the rendered
   for(let n=0;n<3000&&play.state.phase!=='throw';n++)play.step(.01);const s=play.state;assert.equal(s.phase,'throw');
   const poses=new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,p])=>p)),actor=s.players.find(p=>p.id===actorId),pose=poses.get(actorId);assert.ok(pose);
   assert.deepEqual(liveBallPoint({...s,possession:'free',ballOwnerId:null,throwProgress:0},poses),poseLandmark(pose,poseGround(pose,actor),'hand'));
-  const receiver=s.players.find(p=>p.id===s.throwToId),receive=poses.get(receiver.id),ground=receive?poseGround(receive,receiver):fieldProject(receiver.point),expected=receive?.catchOffset?{x:ground.x+receive.catchOffset[0],y:ground.y+receive.catchOffset[1]}:receive?poseLandmark(receive,ground):ground,at=liveBallPoint({...s,possession:'free',ballOwnerId:null,throwProgress:1},poses);
-  assert.ok(Math.hypot(at.x-expected.x,at.y-expected.y)<1e-8);
+  const at=liveBallPoint({...s,possession:'free',ballOwnerId:null,throwProgress:1},poses);
+  play.step(s.throwCatchAt-s.clock);const caught=play.state,receiver=caught.players.find(p=>p.id===caught.throwToId),receive=liveFieldPose(caught,receiver);
+  const expected=receive?poseLandmark(receive,poseGround(receive,receiver)):fieldProject(caught.ball);
+  if(!receive)expected.y-=caught.ball.z*1.2;
+  assert.ok(Math.hypot(at.x-expected.x,at.y-expected.y)<.001);
  }
 });

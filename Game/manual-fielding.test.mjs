@@ -2,6 +2,15 @@ import test from'node:test';import assert from'node:assert/strict';
 import{GroundDefense}from'./defense-play.mjs';import{FlightDefense}from'./flight-defense.mjs';import{DeviceGame}from'./device-game.mjs';import{fieldDirectionFromScreen,fieldTargetPosition}from'./defense-controls.mjs';import{fieldProject}from'./field-camera.mjs';import{captureMatchCheckpoint,resumeMatchCheckpoint}from'./match-save.mjs';
 import{fieldLocomotionPose}from'./field-motion.mjs';
 const options={teamId:'navy-stars',batterId:'coral-club-emma',target:{x:-40,y:115}};
+test('pause freezes a tapped chase and resume continues toward the same target',()=>{
+ const game=new DeviceGame({teamId:'navy-stars',homeTeamId:'navy-stars',manualFielding:true});
+ game.start();game.beginFair({quality:.5,launchAngle:40,direction:0});
+ assert.equal(game.trackFieldingTarget(),true);game.step(.05);
+ const location=()=>game.defense.players.find(p=>p.id===game.defense.activeFielderId).point;
+ const before=location();game.pause();game.step(1);assert.deepEqual(location(),before);
+ game.resume();assert.equal(game.defense.trackingTarget,true);
+ game.step(.05);assert.notDeepEqual(location(),before);
+});
 test('a tap guides the chosen defender to the intercept at running speed; steering takes over immediately',()=>{
  for(const teamId of ['coral-club','navy-stars']){
   const batterId=teamId==='coral-club'?'navy-stars-ryan':'coral-club-emma';

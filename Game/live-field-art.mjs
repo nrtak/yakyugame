@@ -8,6 +8,7 @@ import {fieldRelayPose} from './field-relay-art.mjs';
 import {secondBasePose} from './second-base-art.mjs';
 import {secondPivotPose} from './second-pivot-art.mjs';
 import {fieldProject} from './field-camera.mjs';
+import {BASE_POINTS} from './defense-play.mjs';
 export {fieldProject};
 // Source coordinates are registered to the feet; images are never mirrored.
 export const LIVE_FIELD_POSES={
@@ -25,6 +26,19 @@ export function poseGround(pose,p){const f=fieldPoseDefinition(pose),bag=f?.orig
 // The receiver may still be running from the other side of the thrower.
 // Select a directional drawing from the committed flight, not that moving body.
 const throwsRight=(s,p,receiver)=>(s.throwEnd??receiver?.point)?.x>(s.throwStart??p.point).x;
+function movingFieldPose(s,p,pose){
+ const native=fieldLocomotionPose(s,p);
+ if(native)return native;
+ const elapsed=s.clock-(p.motionStartAt??0);
+ const secondStride=Math.floor(Math.max(0,elapsed)*7)%2===1;
+ const motion=p.motion;
+ if(!motion)return null;
+ if(motion.y>0&&motion.x>0&&Math.abs(motion.x-motion.y)<=(motion.x+motion.y)*Math.tan(Math.PI/8)){
+  return pose(secondStride?'runRearRightB':'runRearRightA');
+ }
+ if(motion.y<0&&Math.abs(motion.x)<=-motion.y)return pose(secondStride?'runB':'runA');
+ return null;
+}
 function fieldStandbyPose(s,p){
  const views=FIELD_STANDBY_CAST[p.id];
  if(!views||!p.id.startsWith(s.teamId+'-')||p.moving||p.tagging||p.fieldAction)return null;
@@ -40,7 +54,11 @@ export function liveFieldPose(s,p){
  return fieldPlayPose(s,p)??fieldStandbyPose(s,p);
 }
 function fieldPlayPose(s,p){
- if(p.fieldAction)return fieldActionPose(s,p);
+ if(p.fieldAction){
+  if(!['dive','slide'].includes(p.fieldAction.kind))return null;
+  const action=fieldActionPose(s,p);
+  if(action)return action;
+ }
  const pivot=secondPivotPose(s,p);if(pivot)return pivot;
  const second=secondBasePose(s,p);if(second)return second;
  if(p.tagging)return null;
@@ -53,7 +71,12 @@ function fieldPlayPose(s,p){
  }
  if(APPROVED_FIELD_CAST[p.id]&&p.id.startsWith(s.teamId+'-')){
   const pose=action=>approvedFieldPose(p.id,p.throws,action),receiver=s.players.find(x=>x.id===s.throwToId);
-  if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||s.clock>=s.catchAt-.35))return pose('catch');
+  if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||s.clock>=s.catchAt-.35)){
+   if(s.ballOwnerId===p.id&&s.clock>=s.catchAt+.4){
+    const lowered=pose('recovery');if(lowered)return lowered;
+   }
+   return pose('catch');
+  }
   // A user-controlled fielder can set the glove before the outcome is known.
   if(s.moveEnabled&&p.id===s.activeFielderId&&!p.moving&&s.phase==='airborne'&&s.landingAt-s.clock<1.15&&
      s.fieldingTarget&&Math.hypot(p.point.x-s.fieldingTarget.x,p.point.y-s.fieldingTarget.y)<6){
@@ -63,16 +86,27 @@ function fieldPlayPose(s,p){
   const steppedThrow=fieldThrowPose(s,p);if(steppedThrow)return steppedThrow;
   const control=fieldControlPose(s,p);if(control)return control;
   const holdingCatch=s.phase==='secured'&&s.possession==='receiving-glove'&&s.ballOwnerId===p.id;
-  if(s.throwToId===p.id&&p.bagContact&&(['throw','received','complete'].includes(s.phase)||holdingCatch)){
+  if(s.throwToId===p.id&&s.throwFromId!==p.id&&p.bagContact&&(['throw','received','complete'].includes(s.phase)||holdingCatch)){
    const from=s.players.find(x=>x.id===s.throwFromId),receive=pose('receive');
    const supportedBase=!receive?.bases||receive.bases.includes(p.covering??s.target);
    const supportedOrigin=!receive?.fromPositions||receive.fromPositions.includes(from?.position);
    return receive&&supportedBase&&supportedOrigin&&(s.throwStart??from?.point)?.x<p.point.x?{...receive,anchor:receive.bagAnchor??[350,1235],bagFoot:true}:null;
   }
+  if(p.moving&&s.ballOwnerId===p.id&&(s.phase==='carry'||s.possession==='receiving-glove'))return movingFieldPose(s,p,pose);
+  if(s.throwFromId===p.id&&s.throwToId!==p.id&&throwsRight(s,p,receiver)&&Number.isFinite(s.throwReleaseAt)&&!p.moving){
+   const sinceRelease=s.clock-s.throwReleaseAt;
+   if(sinceRelease>=.16&&(s.phase==='throw'||(sinceRelease<.75&&['received','secured','complete'].includes(s.phase)))){
+    const recovery=pose('recovery'),release=pose('throw');
+    if(recovery&&release){
+     const offset=poseLandmark(release,{x:0,y:0},'hand');
+     return {...recovery,releaseOffset:[offset.x,offset.y]};
+    }
+   }
+  }
   if(s.throwFromId===p.id&&['transfer','throw'].includes(s.phase))return throwsRight(s,p,receiver)?pose(s.phase==='transfer'?'transfer':'throw'):null;
   if(p.id===s.fielderId&&s.phase==='gather')return pose('gather');
   if(s.ballOwnerId===p.id)return pose('transfer');
-  if(p.moving)return fieldLocomotionPose(s,p)??(p.motion?.y<0&&Math.abs(p.motion.x)<=-p.motion.y?pose(Math.floor(s.clock*7)%2?'runB':'runA'):null);
+  if(p.moving)return movingFieldPose(s,p,pose);
   return fieldLocomotionPose(s,p)??(s.ball.y<=p.point.y+3?pose('ready'):null);
  }
  if(s.teamId!=='navy-stars')return null;
@@ -126,9 +160,20 @@ export function liveBallPoint(s,poses){
  if(s.phase==='throw'){
   const q=s.throwProgress,from=s.players.find(p=>p.id===s.throwFromId),to=s.players.find(p=>p.id===s.throwToId);
   const launch=poses.get(from?.id),frozen=launch?.releaseOffset&&s.throwStart?(launch.originBagPoint?poseGround(launch,from):fieldProject(s.throwStart)):null;
-  const a=frozen?{x:frozen.x+launch.releaseOffset[0],y:frozen.y+launch.releaseOffset[1]}:poses.has(from?.id)?poseLandmark(poses.get(from.id),poseGround(poses.get(from.id),from),'hand'):fieldProject(from?.point??s.ball);
-  const receiving=poses.get(to?.id),bag=receiving?.catchOffset&&to?poseGround(receiving,to):null;
-  const b=bag?{x:bag.x+receiving.catchOffset[0],y:bag.y+receiving.catchOffset[1]}:poses.has(to?.id)?poseLandmark(poses.get(to.id),poseGround(poses.get(to.id),to)):fieldProject(to?.point??s.ball);
+  const a=frozen?{x:frozen.x+launch.releaseOffset[0],y:frozen.y+launch.releaseOffset[1]}:launch?poseLandmark(launch,poseGround(launch,from),'hand'):fieldProject(s.throwStart??from?.point??s.ball);
+  if(!launch)a.y-=(s.stealRunnerId?3:5)*1.2;
+  let receiving=poses.get(to?.id),receiver=to;
+  if(to?.moving&&s.throwEnd&&Number.isFinite(s.throwCatchAt)){
+   // Target the glove at the interception point, even if the fielder will
+   // still be running when the ball arrives.
+   const moving=s.throwCatchAt<to.motionEndAt;
+   receiver={...to,point:s.throwEnd,moving,bagContact:moving?null:BASE_POINTS[to.covering]};
+   const caught={...s,clock:s.throwCatchAt,phase:'received',possession:'receiving-glove',ballOwnerId:to.id};
+   receiving=liveFieldPose(caught,receiver);
+  }
+  const foot=receiving?poseGround(receiving,receiver):fieldProject(s.throwEnd??to?.point??s.ball);
+  const b=receiving?.catchOffset?{x:foot.x+receiving.catchOffset[0],y:foot.y+receiving.catchOffset[1]}:receiving?poseLandmark(receiving,foot):foot;
+  if(!receiving)b.y-=(s.stealRunnerId?3:4)*1.2;
   return{x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q-Math.sin(Math.PI*q)*38};
  }
  return{x:ground.x,y:ground.y-s.ball.z*1.2};

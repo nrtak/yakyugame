@@ -8,7 +8,7 @@ test('home-camera pitches and speed trails begin at the correct own throwing han
  assert.equal(characterPitchRelease('other-player'),null);const overridden=pitchPosition({...p,release:{x:20,y:30}},0,'coral-club-emma');assert.equal(overridden.x,20);assert.equal(overridden.y,30);
 });
 test('raised field camera includes the active outfielder whole drawing with and without the control rail',()=>{
- const d=new GroundDefense({teamId:'coral-club',batterId:'navy-stars-mia',target:{x:0,y:270},runnerTime:15});d.step(d.collectAt+.01);const s=d.state,p=s.players.find(p=>p.id===s.fielderId),pose=liveFieldPose(s,p);assert.equal(p.id,'coral-club-emi');assert.equal(pose.action,'transfer');const ground=poseGround(pose,p),[x,y,w,h]=pose.rect,k=pose.scale;
+ const d=new GroundDefense({teamId:'coral-club',batterId:'navy-stars-mia',target:{x:0,y:270},runnerTime:15});d.step(d.collectAt+.01);const s=d.state,p=s.players.find(p=>p.id===s.fielderId),pose=liveFieldPose(s,p);assert.equal(p.id,'coral-club-emi');assert.equal(pose.action,'gather');assert.equal(pose.source,'shared-3d-field-control');const ground=poseGround(pose,p),[x,y,w,h]=pose.rect,k=pose.scale;
  for(const controlRail of[false,true]){const view=defensiveFieldCamera({...s,controlRail},liveBallPoint(s,new Map([[p.id,pose]])));for(const point of[{x:ground.x+(x-pose.anchor[0])*k,y:ground.y+(y-pose.anchor[1])*k},{x:ground.x+(x+w-pose.anchor[0])*k,y:ground.y+(y+h-pose.anchor[1])*k}]){assert.ok(point.x>=view.x&&point.x<=view.x+view.width);assert.ok(point.y>=view.y&&point.y<=view.y+view.height);}}
 });
 test('directional throwing art follows the committed flight while the receiver crosses behind the thrower',()=>{

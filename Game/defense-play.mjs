@@ -87,7 +87,7 @@ export class GroundDefense {
   let x=m.input.x,y=m.input.y;if(Math.hypot(x,y)<.1){const target=this.fieldingTarget;x=target.x-m.point.x;y=target.y-m.point.y;}const length=Math.hypot(x,y);if(length<.01)return false;
   m.action={kind:this.fieldActionKind,startedAt:this.clock,recoverUntil:this.clock+1.05,direction:{x:x/length,y:y/length}};return true;
  }
- manualTouch(time,ball){const action=this.manual.action;this.pickupAction=action&&time-action.startedAt<.55?action.kind:null;this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.trackingTarget=false;this.manual.input={x:0,y:0};this.manual.moving=false;this.manual.stoppedAt=time;}
+ manualTouch(time,ball){const action=this.manual.action;this.pickupAction=action&&time-action.startedAt<.55?action.kind:null;this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.trackingTarget=false;this.manual.input={x:0,y:0};if(this.manual.moving)this.manual.stoppedAt=time;this.manual.moving=false;}
  advanceManual(dt){
   if(!this.manual||this.clock>=this.touchAt)return;
   const m=this.manual,from={...m.point},at=this.clock+dt,action=m.action&&this.clock<m.action.recoverUntil?m.action:null;

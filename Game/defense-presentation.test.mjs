@@ -3,6 +3,43 @@ import {createSceneRenderer,SCENE_ASSETS,pitchingPosition,pitchingContactBall,de
 import {DeviceGame} from './device-game.mjs';
 import {PITCH_WINDUP_SECONDS} from './engine.mjs';
 import {nativePitcherPose,defensivePitcherPose,defensivePitcherFrame} from './pitching-art.mjs';
+import {approvedFieldPose,FIELD_STANDBY_CAST} from './field-atlas.mjs';
+import {catcherFieldPose} from './opposing-art.mjs';
+import {TEAMS} from './rosters.mjs';
+import {DEFENSE_SPOTS} from './defense-play.mjs';
+
+test('both teams keep nine field locations and their own figures through pitch and field cameras',async()=>{
+ const previous=globalThis.Image,images=[],dots=[];
+ globalThis.Image=class {constructor(){this.naturalWidth=1536;this.naturalHeight=1024;}set src(url){this.url=url;queueMicrotask(()=>this.onload());}};
+ try{
+  const ctx=new Proxy({drawImage(img){images.push(img.url);},ellipse(x,y,rx,ry){if(rx===ry&&(rx===3.4||rx===5))dots.push([x,y]);}},{get:(o,k)=>o[k]??(()=>{})});
+  const renderer=createSceneRenderer({clientWidth:670,getContext:()=>ctx});await renderer.ready;
+  for(const team of TEAMS){
+   const game=new DeviceGame({teamId:team.id,homeTeamId:team.id,manualFielding:true});game.start();
+   await renderer.prepareDefense(team.id);
+   const state=game.sceneState();
+   for(const draw of ['draw','drawPitching']){
+    dots.length=0;images.length=0;renderer[draw](state);
+    assert.equal(new Set(dots.map(String)).size,9,team.id+' '+draw);
+    if(draw==='draw')for(const p of team.players.filter(p=>!['P','C'].includes(p.position))){
+     const ready=FIELD_STANDBY_CAST[p.id]?.front??approvedFieldPose(p.id,p.throws,'ready');
+     assert.ok(images.includes(SCENE_ASSETS[ready.asset]),p.name+' missing in batting view');
+    }
+   }
+   game.beginFair({quality:.58,launchAngle:35,direction:.22});
+   const s=game.defense;
+   // Force an unsupported action and check the identity figure for every position.
+   const players=s.players.map(p=>({...p,point:DEFENSE_SPOTS[p.position],fieldAction:{kind:'unknown',direction:{x:0,y:0},progress:0}}));
+   dots.length=0;images.length=0;
+   renderer.drawDefense({...s,players,ball:{x:0,y:-8,z:1},throwTargets:true,followAction:true,controlRail:true});
+   assert.equal(dots.length,9);
+   for(const p of players){
+    const pose=p.position==='C'?catcherFieldPose(p.id,p.throws,'receive'):FIELD_STANDBY_CAST[p.id]?.front??approvedFieldPose(p.id,p.throws,'ready');
+    assert.ok(images.includes(SCENE_ASSETS[pose.asset]),p.name+' missing during play');
+   }
+  }
+ }finally{globalThis.Image=previous;}
+});
 
 test('the pitching target spans home plate and a fair ball keeps moving through the camera change',()=>{
  const plate=defensiveHomePlate(),zone=PITCHING_GEOMETRY.zone;

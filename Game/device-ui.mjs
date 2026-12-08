@@ -193,7 +193,11 @@ $('field-action').addEventListener('pointerdown',e=>{e.preventDefault();fieldAct
 function chooseSteal(e){if(e.target.closest('[data-hold]')){game.stealIntent=null;uiSignature='';update();return;}const button=e.target.closest('[data-runner]');if(button&&!button.disabled){game.queueSteal(button.dataset.runner);uiSignature='';update();}}
 $('steals').addEventListener('pointerdown',e=>{e.preventDefault();chooseSteal(e);});$('steals').addEventListener('click',e=>{if(e.detail===0)chooseSteal(e);});
 function isTextEntry(target){const el=target?.closest?.('input,textarea,[contenteditable]');return !!el&&(el.isContentEditable||el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&['text','search','email','url','tel','password','number'].includes(el.type));}
-function clearFieldMovement(){const a=activity()??game;a.setFielderInput?.(0,0);fieldPointer=null;fieldStick={x:0,y:0};fieldKeys.clear();$('move-pad').style.setProperty('--move-x','0px');$('move-pad').style.setProperty('--move-y','0px');}
+function clearFieldMovement(){
+ const a=activity()??game;
+ if((fieldPointer!==null||fieldKeys.size)&&!a.defense?.trackingTarget)a.setFielderInput?.(0,0);
+ fieldPointer=null;fieldStick={x:0,y:0};fieldKeys.clear();$('move-pad').style.setProperty('--move-x','0px');$('move-pad').style.setProperty('--move-y','0px');
+}
 function sendFieldInput(){const a=activity()??game,s=a.defense;if(a.paused||a.phase!=='field'||a.userBatting||!s?.moveEnabled){clearFieldMovement();return;}
  const point=s.players.find(p=>p.id===s.activeFielderId)?.point,raw=fieldKeys.size?{x:Number(fieldKeys.has('ArrowRight')||fieldKeys.has('KeyD'))-Number(fieldKeys.has('ArrowLeft')||fieldKeys.has('KeyA')),y:Number(fieldKeys.has('ArrowDown')||fieldKeys.has('KeyS'))-Number(fieldKeys.has('ArrowUp')||fieldKeys.has('KeyW'))}:fieldStick;
  if(s.trackingTarget&&fieldPointer===null&&!fieldKeys.size)return;

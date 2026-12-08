@@ -10,9 +10,9 @@ export function fieldReceiveDirection(v,clip){
 }
 export function sampleFieldReceive(clip,s,p){
  const position=clip.receiverPosition??'1B';
- if(!['1B','P'].includes(position)||clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0)||p.moving||p.tagging||s.airCatch||p.position!==position||p.covering!=='1B'||s.target!=='1B'||s.throwToId!==p.id||!p.bagContact||!['transfer','throw','received','secured','complete'].includes(s.phase))return null;
+ if(!['1B','P'].includes(position)||clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0)||p.moving||p.tagging||s.airCatch||p.position!==position||p.covering!=='1B'||s.target!=='1B'||s.throwToId!==p.id||s.throwFromId===p.id||!p.bagContact||!['transfer','throw','received','secured','complete'].includes(s.phase))return null;
  if(clip.fromPositions&&!clip.fromPositions.includes(s.players.find(x=>x.id===s.throwFromId)?.position))return null;
- const catchAt=s.throwCatchAt,releaseAt=s.throwReleaseAt;if(!Number.isFinite(catchAt)||!Number.isFinite(releaseAt)||catchAt<=releaseAt||!Number.isFinite(p.motionEndAt)||p.motionEndAt>releaseAt-clip.receiveDuration+1e-8)return null;
+ const catchAt=s.throwCatchAt,releaseAt=s.throwReleaseAt;if(!Number.isFinite(catchAt)||!Number.isFinite(releaseAt)||catchAt<=releaseAt||!Number.isFinite(p.motionEndAt)||p.motionEndAt>catchAt-clip.receiveDuration+1e-8)return null;
  const from=s.throwStart,bag=p.bagContact,key=from&&fieldReceiveDirection({x:from.x-bag.x,y:from.y-bag.y},clip);if(!key)return null;
  const action=s.clock<catchAt?'receive':'secure',q=action==='receive'?clamp((s.clock-(catchAt-clip.receiveDuration))/clip.receiveDuration):clamp((s.clock-catchAt)/clip.secureDuration);
  const seq=clip.frames.filter(f=>f.direction===key&&f.action===action),frame=seq.reduce((a,b)=>!a||Math.abs(b.phase-q)<Math.abs(a.phase-q)?b:a,null),contact=clip.frames.find(f=>f.direction===key&&f.action==='receive'&&f.phase===1);if(!frame||!contact)return null;
