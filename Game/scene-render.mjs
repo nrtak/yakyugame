@@ -440,11 +440,16 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   // Keep guides readable in CSS pixels on a phone instead of shrinking them
   // with the 1600px drawing surface or the pulled-back field camera.
   const guideUnit=1600/Math.max(320,Math.min(1600,canvas.clientWidth||1600))/scale;
-  if(s.moveEnabled&&s.fieldingTarget){const target=fieldProject(s.fieldingTarget),r=32*guideUnit;c.save();c.strokeStyle=s.catchWindow?'#a7ffae':'#ffdc45';c.fillStyle=s.catchWindow?'#8cff9a55':'#ffdc4545';c.lineWidth=4*guideUnit;c.setLineDash([7*guideUnit,5*guideUnit]);c.beginPath();c.ellipse(target.x,target.y,r,r*.48,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.beginPath();c.moveTo(target.x-11*guideUnit,target.y);c.lineTo(target.x+11*guideUnit,target.y);c.moveTo(target.x,target.y-7*guideUnit);c.lineTo(target.x,target.y+7*guideUnit);c.stroke();c.font='900 '+12*guideUnit+'px system-ui';c.textAlign='center';c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102f43';if(!s.trackingTarget){const targetLabel=s.catchWindow?(s.phase==='airborne'?'CATCH HERE':'FIELD HERE'):'TAP TO FIELD';c.strokeText(targetLabel,target.x,target.y-20*guideUnit);c.fillStyle='#fff3a5';c.fillText(targetLabel,target.x,target.y-20*guideUnit);}c.restore();}
+  if(s.moveEnabled&&s.fieldingTarget){const target=fieldProject(s.fieldingTarget),r=32*guideUnit;c.save();c.strokeStyle=s.catchWindow?'#a7ffae':'#ffdc45';c.fillStyle=s.catchWindow?'#8cff9a55':'#ffdc4545';c.lineWidth=4*guideUnit;c.setLineDash([7*guideUnit,5*guideUnit]);c.beginPath();c.ellipse(target.x,target.y,r,r*.48,0,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.beginPath();c.moveTo(target.x-11*guideUnit,target.y);c.lineTo(target.x+11*guideUnit,target.y);c.moveTo(target.x,target.y-7*guideUnit);c.lineTo(target.x,target.y+7*guideUnit);c.stroke();c.font='900 '+12*guideUnit+'px system-ui';c.textAlign='center';c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102f43';if(!s.trackingTarget){const targetLabel=s.catchWindow?(s.phase==='airborne'?'CATCH HERE':'FIELD HERE'):'BALL TARGET';c.strokeText(targetLabel,target.x,target.y-20*guideUnit);c.fillStyle='#fff3a5';c.fillText(targetLabel,target.x,target.y-20*guideUnit);}c.restore();}
   if(s.moveEnabled&&s.fieldingTarget&&s.phase==='airborne'&&!s.reducedMotion&&Number.isFinite(s.landingAt)&&s.clock<s.landingAt){
    const target=fieldProject(s.fieldingTarget),remaining=clamp((s.landingAt-s.clock)/1.4,0,1);
    const radius=(32+18*remaining)*guideUnit;
    c.save();c.strokeStyle='#fff8c9';c.lineWidth=2*guideUnit;c.beginPath();c.ellipse(target.x,target.y,radius,radius*.48,0,0,Math.PI*2);c.stroke();c.restore();
+  }
+  if(s.moveEnabled&&s.moveTarget){
+   const goal=fieldProject(s.moveTarget);
+   c.save();c.strokeStyle='#99f4ff';c.lineWidth=3*guideUnit;c.beginPath();
+   c.ellipse(goal.x,goal.y,16*guideUnit,7*guideUnit,0,0,2*Math.PI);c.stroke();c.restore();
   }
   const selected=s.moveEnabled&&s.players.find(p=>p.id===s.activeFielderId);if(selected){const q=fieldProject(selected.point);c.save();c.strokeStyle='#b6f8ff';c.fillStyle='#22d6ff65';c.lineWidth=4*guideUnit;c.beginPath();c.ellipse(q.x,q.y,25*guideUnit,12*guideUnit,0,0,Math.PI*2);c.fill();c.stroke();c.restore();}
   const actors=[...s.players.map(p=>({p,q:fieldProject(p.point)})),...s.runners.filter(r=>!r.out||Number.isFinite(r.taggedAt)&&s.clock-r.taggedAt<.45).map(r=>({p:r,q:fieldProject(r.point),runner:true}))].sort((a,b)=>a.q.y-b.q.y);

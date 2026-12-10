@@ -533,3 +533,115 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  .matchup-captains {background-size:auto 97%;background-position:72% top}
  #menu .matchup-teams {justify-content:flex-start}
 }
+
+/* Mode entrances sit on the same illustrated ballpark as the clubhouse. */
+#overlay:has(.card:is([data-screen=menu],[data-screen=story-hub],[data-screen=competitions],[data-screen$="-menu"],[data-screen=cup-bracket],[data-screen=collection],[data-screen=profiles],[data-screen=settings-page],[data-screen=records-page])) {
+ background:linear-gradient(115deg,#0c2944b8,#183a527d 52%,#0b2944ab),url('assets/menu-single-game-ballpark.png') center/cover;
+}
+#overlay .card:has(> :is(.panel,#menu):not([hidden])) {
+ --panel-pad:clamp(12px,2.3vw,28px);
+ --heading:#102d46;
+ width:min(100%,1080px);border:1px solid #fff9;border-radius:22px;
+ background:#f5f9fb;box-shadow:0 12px 40px #07172763;
+}
+#overlay .card .panel .panel-header,#overlay #menu .panel-header {
+ margin-bottom:14px;min-height:60px;padding-block:8px;
+ color:#13334e;background:#f5f9fb;border-bottom:1px solid #c9d9e0;
+}
+#overlay .card .panel .panel-header h1 {color:#13334e!important}
+#overlay .card :is(.panel-header,#menu) button.quiet:is([id$="-back"],#matchup-back) {
+ background:#e3edf3;color:#16384e;border:1px solid #becfd9;text-shadow:none;box-shadow:inset 0 1px #fff;
+}
+#overlay .panel-header button.quiet::before {content:'‹';margin-right:6px;font-size:1.2em}
+#overlay .card :is(#start,#story-play,#practice-start,#fielding-start,#derby-start,#cup-play,#tip-continue){
+ background:#ffd363;color:#122f46;border:1px solid #c69633;border-radius:12px;box-shadow:inset 0 1px #fff8;
+}
+#overlay .card :is(#start,#story-play,#practice-start,#fielding-start,#derby-start,#cup-play)::after {content:'→';float:right;margin-left:12px}
+#overlay #menu .menu-content{background:#f5f9fb}
+#overlay #menu .panel-header{margin:0;min-height:58px}
+#menu .matchup-teams b {border-radius:6px;box-shadow:0 2px 10px #15294255}
+#menu .matchup-fields{grid-template-columns:1fr 1fr}
+#menu .matchup-fields label:first-of-type {grid-column:auto}
+#menu .inning-picker{grid-column:1/-1;border:0;padding:0;margin:0;min-width:0}
+#menu .inning-picker legend{font-size:15px;font-weight:750;padding:0 0 4px}
+#inning-choices{display:flex;gap:4px;padding:3px;background:#e1ebef;border:1px solid #c2d3dc;border-radius:12px}
+#menu #inning-choices label{flex:1;position:relative;display:block;cursor:pointer}
+#inning-choices input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+#inning-choices span{display:grid;place-items:center;min-height:44px;border-radius:8px;color:#1c4054;font-weight:800;font-variant-numeric:tabular-nums}
+#inning-choices input:checked+span{background:#173c57;color:white;box-shadow:0 2px 5px #16364d33}
+#inning-choices input:focus-visible+span{outline:3px solid #d99313;outline-offset:-3px}
+#inning-choices input:disabled+span{opacity:.65}
+#overlay .card[data-screen=story-hub]{height:min(100%,740px);overflow:hidden}
+#overlay #story-hub{display:flex;flex-direction:column;height:100%;min-height:0;padding:0;background:#f5f9fb}
+#overlay #story-hub .panel-header{flex:none;margin:0;padding-inline:var(--panel-pad)}
+.chapter-scroll{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--panel-pad)}
+.chapter-footer{padding:8px var(--panel-pad);border-top:1px solid #bfced8;background:#edf4f8f2}
+#overlay #story-hub .chapter-footer button{display:block;min-height:44px;width:min(100%,360px);margin:0 0 0 auto}
+#overlay #story-hub article.story-briefing{background:
+ linear-gradient(0deg,#112d46 4%,#13354dcc 54%,#162e4345),url('assets/menu-story-park.png') center/cover;
+ border:0;border-radius:16px;padding:clamp(14px,2vw,24px);box-shadow:inset 0 1px #ffffff65}
+#overlay #story-hub .story-briefing h2{font-size:clamp(25px,3.4vw,40px);color:white}
+#overlay #story-hub .story-briefing .eyebrow{color:#ffe28e;font-size:11px}
+#story-hub .story-choices{background:white;border:1px solid #c5d5df;box-shadow:0 3px 12px #2549630a}
+#story-hub .story-choices :is(.hint,#story-standing){font-size:13px}
+#story-save-note:empty,#story-error:empty,.drill-setup [role=alert]:empty{display:none}
+#overlay .card .drill-layout{display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(14px,3vw,32px);align-items:center}
+.drill-poster,.tip-picture{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(0deg,#0a274598,transparent 75%),url('assets/menu-single-game-ballpark.png') center/cover}
+.drill-poster{min-height:clamp(175px,44dvh,340px);border-radius:14px;display:flex;align-items:flex-end;padding:14px}
+.drill-poster::before,.tip-picture::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--figure) center/contain no-repeat}
+#practice-menu{--figure:url('assets/scene-defense-emma-contact.png')}
+#fielding-menu{--figure:url('assets/scene-navy-stars-mia-field-front-gather-capfix-v2.png')}
+.drill-poster b{padding:4px 11px;border-radius:12px;background:#0b263de0;color:white;font-size:14px}
+.drill-setup{display:grid;gap:10px}
+#overlay .drill-setup p{margin:0;font-size:16px}
+#overlay .drill-setup button{width:100%;margin:0}
+#overlay #competitions .competition-actions button{min-height:clamp(146px,48dvh,300px)!important;box-shadow:inset 0 1px #fff6}
+#overlay .card[data-screen=tutorial]{width:min(92%,700px);background:#f2f7fa}
+#overlay #tutorial{padding:clamp(14px,2.2vw,25px)}
+#tutorial .eyebrow{color:#315975}
+#tutorial #tip-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;margin:12px auto;max-width:none;text-align:center}
+#tip-steps li{padding:0;border:1px solid #bfced7;border-radius:12px;overflow:hidden;background:white}
+#tip-steps li strong{display:block;font-size:clamp(13px,1.7vw,17px);line-height:1.2;padding:8px 4px}
+.tip-picture{display:block;height:clamp(70px,19dvh,140px);background-color:#19546a}
+.tip-aim,.tip-pitch,.tip-throw{background:radial-gradient(at 50% 5%,#245a72,#102c46)}
+.tip-aim::before{inset:18% 34%;border:2px solid #d2f6ff;background:radial-gradient(circle at 50% 50%,transparent 0 8px,#ffe688 9px 11px,transparent 12px)}
+.tip-pitch::before{inset:30% 12%;display:grid;place-content:center;content:'Fastball ▾';border-radius:9px;background:#eff6fc;color:#17354b;font-weight:800}
+.tip-swing{--figure:url('assets/scene-defense-emma-contact.png')}
+.tip-release{--figure:url('assets/scene-defense-ryan-release-v3.png')}
+.tip-steal,.tip-chase{--figure:url('assets/scene-navy-stars-mia-run-home-first-runA-10-30-v1.png')}
+.tip-chase::after{content:'';position:absolute;right:14%;bottom:14%;width:22%;height:10%;border:3px dashed #ffdc45;border-radius:50%;background:#ffe69c66}
+.tip-move{background:radial-gradient(at 50% 5%,#245a72,#102c46)}
+.tip-move::before{inset:0;margin:auto;width:54px;height:54px;background:radial-gradient(circle at 65% 38%,#c2f4fc 0 12px,#0084a9 13px);border:2px solid #e2fbff;border-radius:50%}
+.tip-throw::before{inset:0;margin:auto;width:38px;height:38px;transform:rotate(45deg);border:2px solid #d0eadf;background:#529779}
+.tip-throw::after{content:'1st';position:absolute;top:46%;left:55%;background:#ffdb64;color:#122e45;border-radius:8px;padding:2px 7px;font-weight:800}
+#tutorial #tip-skip{display:inline-block;margin:6px}
+#game[data-play-mode=pitch] #pad{left:max(4%,calc(var(--safe-left) + 10px));right:auto;width:clamp(60px,11cqw,104px);bottom:max(5%,calc(var(--safe-bottom) + 8px));background:#125374cb;border:2px solid #cceef9;color:white}
+#game #field-chase{left:max(calc(var(--safe-left) + 100px),calc(4% + clamp(86px,13.8cqw,110px)));bottom:max(4%,calc(var(--safe-bottom) + 6px));top:auto;transform:none;width:auto;height:44px;padding:0 12px;z-index:4;border:2px solid #fff1b9;background:#ffda68;color:#16354b;border-radius:12px;font:800 14px system-ui}
+#game #field-chase[aria-pressed=true]{background:#183d50;color:#fff;border-color:#9bdbe9}
+@media(orientation:portrait){
+ #overlay .card .drill-layout{grid-template-columns:1fr}
+ .drill-poster{min-height:clamp(150px,24dvh,235px)}
+ #menu .matchup-fields{grid-template-columns:1fr}
+ .chapter-footer button{width:100%!important}
+}
+@media(max-height:450px) and (orientation:landscape){
+ #overlay .card .panel .panel-header,#overlay #menu .panel-header{min-height:54px}
+ .chapter-scroll{padding-block:10px}
+}
+
+
+#overlay .card #story-hub.panel{padding:0}
+#overlay .card #story-hub .panel-header{background:#f5f9fb}
+#overlay .card :is(#competitions,#cup-bracket,#derby-menu,#collection,#practice-menu,#fielding-menu) .panel-header h1{color:#fff!important;text-shadow:0 1px 4px #11283e}
+#overlay .card :is(#competitions,#cup-bracket,#derby-menu,#collection,#practice-menu,#fielding-menu) .panel-header{background:linear-gradient(90deg,#14384e,#17435bd9),url('assets/menu-story-park.png') center/cover}
+#overlay #menu .matchup-art #matchup-title{color:white!important;text-shadow:0 2px 9px #081d38;font:italic 900 clamp(30px,4.5vw,57px)/1.02 system-ui;letter-spacing:-.065em}
+#menu .panel-header h2{margin:0;font-size:clamp(19px,2.4vw,28px);letter-spacing:-.035em}
+.tip-chase,.tip-steal,.tip-swing,.tip-release,.drill-poster{background-image:linear-gradient(0deg,#113b3c99,transparent 70%),url('assets/scene-ballpark-v3.png');background-position:center,center 78%;background-size:cover,170%}
+.tip-chase{--figure:url('assets/scene-navy-stars-mia-field-front-gather-capfix-v2.png')}
+.tip-chase,.tip-move{background:linear-gradient(0deg,#19472e4a,transparent),url('assets/scene-field-elevated-v1.png') center 55%/190%}
+.tip-move::before{border:0;border-radius:0;width:auto;height:auto;background:url('assets/scene-navy-stars-mia-field-front-gather-capfix-v2.png') 26% center/auto 85% no-repeat}
+.tip-move::after{content:'';position:absolute;left:57%;top:65%;width:21%;height:10%;border:3px solid #a6f9ff;border-radius:50%;background:#288a9c66}
+@media(orientation:portrait){
+ #menu .matchup-art{flex-basis:clamp(178px,27dvh,245px)}
+ #menu .matchup-art #matchup-title{margin-bottom:5px}
+}

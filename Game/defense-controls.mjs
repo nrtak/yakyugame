@@ -33,6 +33,32 @@ export function fieldTargetPosition(base,camera){
  const p=BASE_POINTS[base];if(!p||!camera||!Number.isFinite(camera.width)||camera.width<=0)return null;
  const q=fieldProject(p);return{x:(q.x-camera.x)/camera.width,y:(q.y-camera.y)/camera.width*1600/960};
 }
+// Use the same projected ground point and camera crop as the live field.
+export function fieldPointAtTouch(camera,rect,clientX,clientY){
+ const x=(clientX-rect.left)/rect.width,y=(clientY-rect.top)/rect.height;
+ if(x<0||x>1||y<0||y>(camera.viewHeight??960)/960)return null;
+ const sx=camera.x+x*camera.width,sy=camera.y+y*camera.width*960/1600;
+ const divisor=1.447+.008982*sy;
+ if(divisor<=0)return null;
+ const depth=(870-sy)/divisor,lateral=(sx-768)*(1+.008982*depth)/11.608;
+ return depth>=-12&&Math.hypot(lateral,depth)<=330?{x:lateral,y:depth}:null;
+}
+export function fieldPlayerAtTouch(players,camera,rect,clientX,clientY){
+ const x=clientX-rect.left,y=clientY-rect.top;
+ if(x<0||x>rect.width||y<0||y>(camera.viewHeight??960)/960*rect.height)return null;
+ let closest=null,best=Infinity;
+ for(const player of players){
+  const p=fieldProject(player.point);
+  const footX=(p.x-camera.x)*rect.width/camera.width;
+  const footY=(p.y-camera.y)*1600/960*rect.height/camera.width;
+  const height=Math.max(24,84*1600/960*rect.height/camera.width);
+  const dx=Math.abs(x-footX),dy=Math.abs(y-(footY-height*.45));
+  if(dx>Math.max(22,height*.29)||dy>Math.max(22,height*.61))continue;
+  const score=dx*dx+dy*dy*.5;
+  if(score<best){best=score;closest=player;}
+ }
+ return closest;
+}
 export function fieldDirectionFromScreen(x,y,point){
  if(!Number.isFinite(x)||!Number.isFinite(y)||!point)return{x:0,y:0};
  const magnitude=Math.min(1,Math.hypot(x,y)),d=1+.008982*point.y,dy=-y*d*d/9.26134,dx=x*d/11.608+.008982*point.x/d*dy,length=Math.hypot(dx,dy);
@@ -49,12 +75,9 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   lastCamera=camera;const [controls,state,options]=last??[],active=options?.active;
   chase.hidden=!(active&&controls.moveEnabled&&liveState?.moveEnabled&&liveState.fieldingTarget&&camera);
   if(!chase.hidden){
-   const p=fieldProject(liveState.fieldingTarget),field=$('field').getBoundingClientRect(),game=$('game').getBoundingClientRect();
-   const x=(p.x-camera.x)/camera.width,y=(p.y-camera.y)/camera.width*1600/960;
-   const edge=x<0||x>1||y<0||y>(camera.viewHeight??960)/960;
-   chase.classList.toggle('edge-chase',edge);
-   const markerX=edge?clampTarget(x,.15,.85):x,markerY=edge?clampTarget(y,.32,.62):y;
-   chase.style.left=(field.left-game.left+markerX*field.width)+'px';chase.style.top=(field.top-game.top+markerY*field.height)+'px';
+   const label=liveState.trackingTarget&&!liveState.moveTarget?'Chasing ball':'Chase ball';
+   if(chase.textContent!==label)chase.textContent=label;
+   chase.setAttribute('aria-pressed',String(!!liveState.trackingTarget&&!liveState.moveTarget));
   }
   const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!camera;
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);

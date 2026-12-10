@@ -10,6 +10,7 @@ export function spotlightFor(teamId){const s=STORY_SPOTLIGHTS[teamId];if(!s)thro
 export class StorySpotlight{
  constructor(teamId){this.team=TEAMS.find(t=>t.id===teamId);this.definition=spotlightFor(teamId);this.teamId=teamId;this.offense=TEAMS.find(t=>t.id!==teamId);this.userBatting=false;this.phase='ready';this.paused=false;this.play=null;this.result=null;}
  start(){if(this.paused||this.phase!=='ready')return false;const o={...rigDefenseSettings(this.teamId),teamId:this.teamId,batterId:this.offense.players[0].id,outs:2};this.play=this.teamId==='navy-stars'?new FlightDefense({...o,contact:{quality:.5,launchAngle:40,direction:0}}):new GroundDefense({...o,target:{x:59,y:75},ballTravel:1.4,runnerTime:4.7});this.play.enableManualFielding();if(this.play.fielder.id!==this.definition.actorId)throw Error('Story spotlight selected the wrong teammate');this.phase='field';return true;}
+ moveFielderTo(point){return !this.paused&&this.phase==='field'&&this.play.moveFielderTo(point);}
  get defense(){return this.play?.state??null;}
  trackFieldingTarget(){return !this.paused&&this.phase==='field'&&this.play.trackFieldingTarget();}
  setFielderInput(x,y){return !this.paused&&this.phase==='field'?this.play.setFielderInput(x,y):false;}

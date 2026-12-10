@@ -2,11 +2,10 @@ import {APPROVED_RIG_CLIPS,APPROVED_RIG_ASSETS} from './approved-rig-data.mjs';
 // Own-identity, camera-specific running drawings. Never reflect a base leg.
 import {RYAN_RUN_CLIP} from './rig-running-data.mjs';
 import {sampleRigRunner,rigFramePose} from './rig-running.mjs';
-// Own-ID clips only. A review build may add a candidate explicitly; production
-// contains only the locally registered Ryan clip until new skins are accepted.
+// All four paths retain the roster-specific uniform, helmet and camera.
 export const RIG_RUNNING_CAST={'navy-stars-ryan':RYAN_RUN_CLIP,...APPROVED_RIG_CLIPS.run};
 export const RUNNING_ASSETS={
- ryanRigRun:'assets/scene-navy-stars-ryan-rig-running-10-30-v1.png',
+ ryanRigRun:'assets/scene-navy-stars-ryan-rig-run-12-09-v2.png',
  emmaRunSheet:'assets/scene-coral-emma-base-running-v1.png',
  emmaRunB:'assets/scene-coral-emma-running-stride-b-v5.png',
  claraRunA:'assets/scene-navy-stars-mia-run-home-first-runA-10-30-v1.png',

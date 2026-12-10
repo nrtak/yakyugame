@@ -67,7 +67,7 @@ export class FlightDefense extends GroundDefense {
    const leg={from:runner.to,to:runner.to+1,startAt,arriveAt:startAt+duration};
    this.context.extraLegs??={};
    (this.context.extraLegs[runner.id]??=[]).push(leg);
-   Object.assign(runner,{from:leg.from,to:leg.to,legStartAt:startAt,arriveAt:leg.arriveAt});
+   Object.assign(runner,{from:leg.from,to:leg.to,legStartAt:startAt,legStartProgress:0,arriveAt:leg.arriveAt});
    if(this.manual)this.manual.deadline=Math.max(this.manual.deadline,leg.arriveAt+.5);
    changed=true;
   }

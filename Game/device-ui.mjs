@@ -15,13 +15,19 @@ import {storyChapter,storyMatchSeed,storyFocusProgress,STORY_FOCUSES} from './ri
 import {createCompetitionUI} from './competition-ui.mjs';
 import {createFieldingPracticeUI} from './fielding-practice-ui.mjs';
 import {GamePacing,automaticPitchDelay} from './game-pacing.mjs';
-import {createDefenseControls,fieldDirectionFromScreen} from './defense-controls.mjs';
+import {createDefenseControls,fieldPointAtTouch,fieldPlayerAtTouch,fieldDirectionFromScreen} from './defense-controls.mjs';
 import {renderMatchCount,renderLineScore} from './scoreboard.mjs';
 import {CaptainBattingPractice,PRACTICE_CAPTAINS} from './batting-practice.mjs';
 import {GameEffects,effectForEvent,isExceptionalFastball,drawGameEffect,drawPitchSpeedTrail} from './game-effects.mjs';
 const $=id=>document.getElementById(id),canvas=$('field'),ctx=canvas.getContext('2d'),renderer=createSceneRenderer(canvas);
-const pacing=new GamePacing(),defenseControls=createDefenseControls({document,onTrack:()=>{(activity()??game).trackFieldingTarget?.();}});
-for(const option of $('innings').options){option.textContent=gameFormatLabel(Number(option.value));$('matchup-innings').add(option.cloneNode(true));}
+const pacing=new GamePacing(),defenseControls=createDefenseControls({document,onTrack:()=>{clearFieldMovement();(activity()??game).trackFieldingTarget?.();}});
+for(const option of $('innings').options){
+ option.textContent=gameFormatLabel(Number(option.value));
+ const label=document.createElement('label'),radio=document.createElement('input'),face=document.createElement('span');
+ radio.type='radio';radio.name='match-innings';radio.value=option.value;
+ radio.setAttribute('aria-label',option.textContent);
+ face.textContent=option.value;label.append(radio,face);$('inning-choices').append(label);
+}
 const profiles=createProfileStore({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)});
 const matchSaves=createMatchSaveStore({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)});
 const effects=new GameEffects(),motionPreference=matchMedia('(prefers-reduced-motion: reduce)');let lastPresentedEvent=null,announcedEffect='',reduceEffects=false;
@@ -50,18 +56,27 @@ function refreshProfile(){
  $('active-player').textContent=p.name;$('open-profiles').setAttribute('aria-label','Player profiles, playing as '+p.name);
  $('settings-player').textContent=p.name+' · PREFERENCES';$('settings-save-note').textContent=p.id?'Changes save automatically for this player.':'Guest changes last for this session.';
  $('difficulty').value=prefs.difficulty;$('sensitivity').value=prefs.sensitivity;$('assistance').value=prefs.assisted?'on':'off';$('menu-motion').value=prefs.reducedMotion?'off':'on';$('team').value=prefs.teamId;
- $('innings').value=String(prefs.innings);$('home-team').value=prefs.homeTeamId;$('matchup-innings').value=$('innings').value;$('matchup-innings').disabled=$('innings').disabled;
+ $('innings').value=String(prefs.innings);$('home-team').value=prefs.homeTeamId;for(const radio of $('inning-choices').querySelectorAll('input')){radio.checked=radio.value===$('innings').value;radio.disabled=$('innings').disabled;}
  const home=TEAMS.find(t=>t.id===prefs.homeTeamId),away=TEAMS.find(t=>t.id!==home.id);$('venue').textContent=venueName(home);$('menu').dataset.homeTeam=home.id;$('home-label').textContent=home.short;$('away-label').textContent=away.short;$('matchup-length').textContent=gameFormatLabel(prefs.innings);$('matchup-title').textContent=seriesMode?'Rivalry Series':cupMode?'Club Cup':'Single Game';
  $('game').classList.toggle('reduced-motion',prefs.reducedMotion);
  $('game').style.setProperty('--venue-image','url("'+SCENE_ASSETS[STADIUM_ART[prefs.homeTeamId]]+'")');
  const saved=matchSaves.read(p.id);$('resume-saved').hidden=$('saved-summary').hidden=!saved;if(saved){const m=saved.checkpoint.match;$('saved-summary').textContent=(m.half===0?'Top ':'Bottom ')+m.inning+' · '+m.score.join('–')+' · Current pitch restarts';}
  $('storage-notice').textContent=profiles.notice||matchSaves.notice;$('storage-notice').hidden=!$('storage-notice').textContent;
 }
-function showMenu(page){if(game.phase!=='menu'||preparing)return;menuPage=page;refreshProfile();uiSignature='';update();}
+const setupParents={'menu':'home','practice-menu':'home'};
+function showMenu(page){if(game.phase!=='menu'||preparing)return;
+ if(Object.hasOwn(setupParents,page)&&['home','cup-bracket','collection','story-hub'].includes(menuPage))setupParents[page]=menuPage;
+ menuPage=page;refreshProfile();uiSignature='';update();}
+let profileReturn='home';
+function leaveProfiles(){
+ if(profileReturn==='story-hub'){storyUI.open();return;}
+ showMenu('home');
+}
 function showProfiles(){
+ profileReturn=menuPage==='story-hub'?'story-hub':'home';
  const list=$('profile-list');list.replaceChildren();
  if(!profiles.players.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='No saved players yet.';list.append(empty);}
- for(const p of profiles.players){const button=document.createElement('button');button.type='button';button.textContent=p.name;button.setAttribute('aria-pressed',String(profiles.current.id===p.id));button.addEventListener('click',()=>{profiles.select(p.id);refreshProfile();showMenu('home');});list.append(button);}
+ for(const p of profiles.players){const button=document.createElement('button');button.type='button';button.textContent=p.name;button.setAttribute('aria-pressed',String(profiles.current.id===p.id));button.addEventListener('click',()=>{profiles.select(p.id);refreshProfile();leaveProfiles();});list.append(button);}
  $('profile-error').textContent='';$('profile-name').value='';showMenu('profiles');
 }
 function settings(from){settingsReturn=from;refreshProfile();const a=renderer.metrics;$('art-metrics').textContent=a.loadedKeys.length+' images held · '+(a.decodedBytes/1048576).toFixed(1)+' MB estimated image memory · '+(a.peakDecodedBytes/1048576).toFixed(1)+' MB peak · '+a.failures+' load failures. This estimate excludes browser and graphics memory. Physical iPhone testing is still needed.';showMenu('settings-page');}
@@ -104,7 +119,21 @@ function results(){
  recordedMatch=m;
  refreshProfile();
 }
-function openTip(role){activeTip=role;game.pause();drag=null;const help=PLAY_TIPS[role];$('tip-title').textContent=help.title;$('tip-note').textContent=role==='batting'&&!game.assisted?'Contact help is off. You can change it in Game Settings.':help.note;$('tip-steps').replaceChildren(...help.steps.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));}
+function openTip(role){
+ activeTip=role;game.pause();drag=null;
+ const help=PLAY_TIPS[role];
+ $('tip-title').textContent=help.title;
+ $('tip-note').textContent=help.note;
+ $('tip-note').hidden=!help.note;
+ $('tip-steps').replaceChildren(...help.steps.map(([kind,caption])=>{
+  const item=document.createElement('li'),picture=document.createElement('span'),label=document.createElement('strong');
+  picture.className='tip-picture tip-'+kind;
+  picture.setAttribute('aria-hidden','true');
+  label.textContent=caption;
+  item.append(picture,label);
+  return item;
+ }));
+}
 function update(){
  if(fieldingPractice.activity){fieldingPractice.update();return;}
  if(storySpotlight.activity){storySpotlight.update();return;}
@@ -122,7 +151,7 @@ function update(){
  }
  const teams=game.teams;$('coral').textContent=teams[0].short+' '+m.score[0];$('navy').textContent=teams[1].short+' '+m.score[1];$('coral').style.background=teams[0].color;$('navy').style.background=teams[1].color;$('half').textContent=m.over?'FINAL':((game.phase==='review'&&game.atBat?game.atBat.half:m.half)===0?'TOP':'BOT')+' '+(game.phase==='review'&&game.atBat?game.atBat.inning:m.inning);renderMatchCount($('count'),game);
  const storySeries=matchStory?profiles.current.progression.activeSeries:null;$('story-pause').hidden=!storySeries;$('story-pause').textContent=storySeries?'Story: '+storyChapter(storySeries).title+' · '+storyChapter(storySeries).ownWins+'–'+storyChapter(storySeries).rivalWins+' · First to two wins · '+(()=>{const f=storyFocusProgress(game.match,game.teamId,storySeries.story.focus??'contact');return f.title+': '+Math.min(f.value,f.target)+'/'+f.target;})():'';
- const controls=gameControls(game),starting=pacing.active;renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=matchStory&&!pacing.changeSides?'Chapter goal: '+STORY_FOCUSES[storySeries.story.focus??'contact'].detail:game.userBatting?'You are batting · The pitcher controls the next pitch':'You are pitching · Choose a pitch, aim, then tap Pitch';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').setAttribute('aria-label',controls.actionLabel+' · '+controls.actionDetail);$('action').disabled=!controls.actionEnabled||starting||preparing;
+ const controls=gameControls(game,s),starting=pacing.active;renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=matchStory&&!pacing.changeSides?'Chapter goal: '+STORY_FOCUSES[storySeries.story.focus??'contact'].detail:game.userBatting?'You are batting · The pitcher controls the next pitch':'You are pitching · Choose a pitch, aim, then tap Pitch';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').setAttribute('aria-label',controls.actionLabel+' · '+controls.actionDetail);$('action').disabled=!controls.actionEnabled||starting||preparing;
  if(!controls.pitchesVisible||game.paused)pitchPickerOpen=false;
  $('pitch-picker').hidden=!controls.pitchesVisible;$('pitch-picker').disabled=game.paused||starting||preparing;$('pitch-picker').textContent=PITCH_TYPES[game.pitchKind].name+' · Change';$('pitch-picker').setAttribute('aria-expanded',String(pitchPickerOpen));$('pitches').hidden=!controls.pitchesVisible||!pitchPickerOpen;
  $('phase-label').hidden=['menu','final'].includes(game.phase);$('phase-label').textContent=controls.heading;$('control-hint').hidden=['menu','final','review'].includes(game.phase);$('control-hint').textContent=controls.hint;$('game').dataset.playMode=fieldView?'field':game.userBatting?'bat':'pitch';
@@ -174,16 +203,16 @@ window.GameLifecycle={pause};
 function closeTip(skip=false){if(!activeTip)return;profiles.finishTutorial(skip?Object.keys(PLAY_TIPS):[activeTip]);activeTip=null;game.resume();last=performance.now();uiSignature='';update();}
 $('tip-continue').addEventListener('click',()=>closeTip());$('tip-skip').addEventListener('click',()=>closeTip(true));$('replay-tips').addEventListener('click',()=>{profiles.resetTutorials();openTip(tipForGame(game)??(game.viewingBatting?'batting':'pitching'));uiSignature='';update();});
 $('resume-saved').addEventListener('click',resumeSavedGame);
-$('open-practice').addEventListener('click',()=>{$('practice-error').textContent='';showMenu('practice-menu');});$('practice-back').addEventListener('click',()=>showMenu('home'));$('practice-start').addEventListener('click',startPractice);$('practice-again').addEventListener('click',()=>{practice=null;startPractice();});$('practice-home').addEventListener('click',home);
+$('open-practice').addEventListener('click',()=>{$('practice-error').textContent='';showMenu('practice-menu');});$('practice-back').addEventListener('click',()=>showMenu(setupParents['practice-menu']));$('practice-start').addEventListener('click',startPractice);$('practice-again').addEventListener('click',()=>{practice=null;startPractice();});$('practice-home').addEventListener('click',home);
 $('start').addEventListener('click',begin);$('again').addEventListener('click',()=>{if(matchStory){home();storyUI.open();}else begin();});$('pause').addEventListener('click',pause);$('resume').addEventListener('click',()=>{if(activity())activity().paused=false;else game.resume();last=performance.now();update();});$('exit').addEventListener('click',home);$('results-home').addEventListener('click',home);$('next').addEventListener('click',()=>{if(fieldingPractice.activity)fieldingPractice.next();else if(competitions.activity)competitions.startTurn();else if(game.phase==='review')prepareAndAdvance();});
-$('play-ball').addEventListener('click',()=>{$('play-mode').value='single';showMenu('menu');});$('matchup-back').addEventListener('click',()=>showMenu('home'));
-$('matchup-innings').addEventListener('change',()=>{profiles.update({innings:Number($('matchup-innings').value)});refreshProfile();uiSignature='';update();});
+$('play-ball').addEventListener('click',()=>{$('play-mode').value='single';showMenu('menu');});$('matchup-back').addEventListener('click',()=>showMenu(setupParents.menu));
+$('inning-choices').addEventListener('change',event=>{profiles.update({innings:Number(event.target.value)});refreshProfile();uiSignature='';update();});
 $('play-mode').addEventListener('change',()=>{loadError='';refreshProfile();uiSignature='';update();});
-$('open-profiles').addEventListener('click',showProfiles);$('profiles-back').addEventListener('click',()=>showMenu('home'));
+$('open-profiles').addEventListener('click',showProfiles);$('profiles-back').addEventListener('click',leaveProfiles);
 $('open-records').addEventListener('click',showRecords);$('records-back').addEventListener('click',()=>showMenu('home'));
 $('open-settings').addEventListener('click',()=>settings('home'));$('matchup-settings').addEventListener('click',()=>settings('menu'));$('settings-back').addEventListener('click',()=>showMenu(settingsReturn));
-$('use-guest').addEventListener('click',()=>{profiles.useGuest();refreshProfile();showMenu('home');});
-$('create-profile').addEventListener('submit',e=>{e.preventDefault();try{profiles.create($('profile-name').value);refreshProfile();showMenu('home');}catch(error){$('profile-error').textContent=error.message;}});
+$('use-guest').addEventListener('click',()=>{profiles.useGuest();refreshProfile();leaveProfiles();});
+$('create-profile').addEventListener('submit',e=>{e.preventDefault();try{profiles.create($('profile-name').value);refreshProfile();leaveProfiles();}catch(error){$('profile-error').textContent=error.message;}});
 for(const id of ['sensitivity','assistance','difficulty','menu-motion','team','innings','home-team'])$(id).addEventListener('change',()=>{profiles.update({teamId:$('team').value,homeTeamId:$('home-team').value,innings:Number($('innings').value),sensitivity:$('sensitivity').value,assisted:$('assistance').value==='on',difficulty:$('difficulty').value,reducedMotion:$('menu-motion').value==='off'});refreshProfile();uiSignature='';update();});
 $('pitch-picker').addEventListener('click',()=>{if(!gameControls(game).pitchesVisible||game.paused)return;pitchPickerOpen=!pitchPickerOpen;update();});
 $('pitches').addEventListener('click',e=>{const b=e.target.closest('[data-pitch]');if(b){game.choosePitch(b.dataset.pitch);pitchPickerOpen=false;update();$('pitch-picker').focus();}});for(const b of document.querySelectorAll('[data-base]')){const choose=()=>{if(b.disabled)return;if(fieldingPractice.activity)fieldingPractice.throwTo(b.dataset.base);else if(storySpotlight.activity)storySpotlight.activity.throwTo(b.dataset.base);else game.throwTo(b.dataset.base);update();};b.addEventListener('pointerdown',e=>{e.preventDefault();choose();});b.addEventListener('click',e=>{if(e.detail===0)choose();});}
@@ -198,13 +227,24 @@ function clearFieldMovement(){
  if((fieldPointer!==null||fieldKeys.size)&&!a.defense?.trackingTarget)a.setFielderInput?.(0,0);
  fieldPointer=null;fieldStick={x:0,y:0};fieldKeys.clear();$('move-pad').style.setProperty('--move-x','0px');$('move-pad').style.setProperty('--move-y','0px');
 }
-function sendFieldInput(){const a=activity()??game,s=a.defense;if(a.paused||a.phase!=='field'||a.userBatting||!s?.moveEnabled){clearFieldMovement();return;}
+function sendFieldInput(){if(fieldPointer===null&&!fieldKeys.size)return;const a=activity()??game,s=a.defense;if(a.paused||a.phase!=='field'||a.userBatting||!s?.moveEnabled){clearFieldMovement();return;}
  const point=s.players.find(p=>p.id===s.activeFielderId)?.point,raw=fieldKeys.size?{x:Number(fieldKeys.has('ArrowRight')||fieldKeys.has('KeyD'))-Number(fieldKeys.has('ArrowLeft')||fieldKeys.has('KeyA')),y:Number(fieldKeys.has('ArrowDown')||fieldKeys.has('KeyS'))-Number(fieldKeys.has('ArrowUp')||fieldKeys.has('KeyW'))}:fieldStick;
- if(s.trackingTarget&&fieldPointer===null&&!fieldKeys.size)return;
  const vector=fieldDirectionFromScreen(raw.x,raw.y,point);a.setFielderInput(vector.x,vector.y);
 }
-function fieldMoveKey(e,pressed){if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||isTextEntry(e.target)||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code))return false;const a=activity()??game;if(a.paused||a.phase!=='field'||a.userBatting||!a.defense?.moveEnabled)return false;e.preventDefault();pressed?fieldKeys.add(e.code):fieldKeys.delete(e.code);sendFieldInput();return true;}
+function fieldMoveKey(e,pressed){if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||isTextEntry(e.target)||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'].includes(e.code))return false;const a=activity()??game;if(a.paused||a.phase!=='field'||a.userBatting||!a.defense?.moveEnabled)return false;e.preventDefault();if(pressed){fieldKeys.add(e.code);sendFieldInput();}else if(fieldKeys.delete(e.code)){if(fieldKeys.size||fieldPointer!==null)sendFieldInput();else a.setFielderInput(0,0);}return true;}
 function steerFielder(e){if(fieldPointer!==e.pointerId)return;const r=$('move-pad').getBoundingClientRect(),radius=r.width*.32,dx=e.clientX-r.x-r.width/2,dy=e.clientY-r.y-r.height/2,d=Math.max(radius,Math.hypot(dx,dy));fieldStick={x:dx/d,y:dy/d};$('move-pad').style.setProperty('--move-x',fieldStick.x*radius+'px');$('move-pad').style.setProperty('--move-y',fieldStick.y*radius+'px');sendFieldInput();}
+canvas.addEventListener('pointerdown',event=>{
+ const active=activity()??game,state=active.defense;
+ if(active.paused||!active.moveFielderTo||!state?.moveEnabled)return;
+ const camera=renderer.metrics.defenseCamera,rect=canvas.getBoundingClientRect();
+ if(!camera||!rect.width||!rect.height)return;
+ const tapped=fieldPlayerAtTouch(state.players,camera,rect,event.clientX,event.clientY);
+ let moved;
+ if(!tapped)moved=active.moveFielderTo(fieldPointAtTouch(camera,rect,event.clientX,event.clientY));
+ else if(active.selectFielder)moved=active.selectFielder(tapped.id);
+ else if(tapped.id===state.activeFielderId)moved=active.trackFieldingTarget();
+ if(moved){clearFieldMovement();uiSignature='';update();}
+});
 $('move-pad').addEventListener('pointerdown',e=>{const a=activity()??game;if(fieldPointer!==null||a.paused||!a.defense?.moveEnabled)return;e.preventDefault();fieldPointer=e.pointerId;$('move-pad').setPointerCapture(e.pointerId);steerFielder(e);});$('move-pad').addEventListener('pointermove',steerFielder);for(const type of ['pointerup','pointercancel','lostpointercapture'])$('move-pad').addEventListener(type,e=>{if(e.pointerId===fieldPointer)clearFieldMovement();});
 for(const type of ['contextmenu','selectstart','dragstart'])$('game').addEventListener(type,e=>{if(!isTextEntry(e.target))e.preventDefault();});
 function beginDrag(e){if(drag||pacing.active||preparing||(activity()?(activity().paused||activity().swingAt!==null||!['ready','windup','flight'].includes(activity().phase)):!gameControls(game).aimEnabled))return;const p=renderer.point(e);drag={id:e.pointerId,start:p,aim:{...(activity()??game).aim}};e.currentTarget.setPointerCapture(e.pointerId);}

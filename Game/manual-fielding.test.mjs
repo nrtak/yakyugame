@@ -1,7 +1,70 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{GroundDefense}from'./defense-play.mjs';import{FlightDefense}from'./flight-defense.mjs';import{DeviceGame}from'./device-game.mjs';import{fieldDirectionFromScreen,fieldTargetPosition}from'./defense-controls.mjs';import{fieldProject}from'./field-camera.mjs';import{captureMatchCheckpoint,resumeMatchCheckpoint}from'./match-save.mjs';
 import{fieldLocomotionPose}from'./field-motion.mjs';
+import {fieldPointAtTouch} from './defense-controls.mjs';
 const options={teamId:'navy-stars',batterId:'coral-club-emma',target:{x:-40,y:115}};
+test('a steering turn carries momentum and travels the same curve at 30 and 60 Hz',()=>{
+ const endpoints=[];
+ for(const hz of [30,60]){
+  const play=new GroundDefense(options).enableManualFielding();
+  play.setFielderInput(1,0);play.step(.1);
+  const start={...play.manual.point};
+  play.setFielderInput(0,1);play.step(1/hz);
+  assert.ok(play.manual.point.x>start.x&&play.manual.point.y>start.y);
+  for(let i=1;i<hz/2;i++)play.step(1/hz);
+  endpoints.push({...play.manual.point});
+ }
+ assert.ok(Math.hypot(endpoints[0].x-endpoints[1].x,endpoints[0].y-endpoints[1].y)<1e-7);
+});
+test('a covering defender eases into the route and brakes at the scheduled bag arrival',()=>{
+ const play=new GroundDefense(options).enableManualFielding();
+ const p=play.players.find(x=>x.role==='cover'&&x.arriveAt>1);
+ const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const first=gap(play.playerPoint(p,.01),play.playerPoint(p,.04));
+ const middle=gap(play.playerPoint(p,.5),play.playerPoint(p,.53));
+ const last=gap(play.playerPoint(p,p.arriveAt-.03),play.playerPoint(p,p.arriveAt));
+ assert.ok(first<middle/2&&last<middle/2);
+ assert.ok(gap(play.playerPoint(p,p.arriveAt),p.destination)<1e-8);
+});
+test('a grass tap through a zoomed field camera moves the fielder to that point and stops',()=>{
+ const play=new GroundDefense(options).enableManualFielding();
+ const start={...play.manual.point},dest={x:start.x+3,y:start.y};
+ const q=fieldProject(dest),camera={x:q.x-120,y:q.y-80,width:480,viewHeight:760};
+ const rect={left:47,top:12,width:672,height:402};
+ const x=rect.left+(q.x-camera.x)/camera.width*rect.width;
+ const y=rect.top+(q.y-camera.y)/camera.width*1600/960*rect.height;
+ const point=fieldPointAtTouch(camera,rect,x,y);
+ assert.ok(Math.hypot(point.x-dest.x,point.y-dest.y)<1e-7);
+ assert.equal(fieldPointAtTouch(camera,rect,x,rect.top+rect.height),null);
+ assert.equal(play.moveFielderTo(point),true);
+ assert.deepEqual(play.state.moveTarget,point);
+ play.step(.15);assert.ok(Math.hypot(play.manual.point.x-dest.x,play.manual.point.y-dest.y)<1e-7);
+ assert.equal(play.state.moveTarget,null);assert.equal(play.state.trackingTarget,false);
+ play.step(.2);assert.deepEqual(play.manual.point,point);
+ play.moveFielderTo({x:start.x-4,y:start.y});play.trackFieldingTarget();
+ assert.equal(play.state.moveTarget,null);assert.equal(play.state.trackingTarget,true);
+});
+test('a match starts the chase and switching a defender preserves positions and base coverage',()=>{
+ for(const teamId of ['navy-stars','coral-club']){
+  const game=new DeviceGame({teamId,homeTeamId:teamId,manualFielding:true});
+  game.start();game.beginFair({quality:.6,launchAngle:40,direction:0});
+  const play=game.inning.pending,original=play.fielder,receiver=play.coverage['2B'];
+  assert.equal(game.defense.trackingTarget,true);
+  game.step(.2);
+  const before=play.playerPoint(original),receiverPoint=play.playerPoint(receiver);
+  assert.equal(game.selectFielder(receiver.id),true);
+  assert.deepEqual(play.playerPoint(receiver),receiverPoint);
+  assert.deepEqual(play.playerPoint(original),before);
+  assert.equal(play.coverage['2B'].id,original.id);
+  assert.equal(game.defense.activeFielderId,receiver.id);
+  game.pause();assert.equal(game.selectFielder(original.id),false);game.resume();
+  game.step(.05);assert.ok(Math.hypot(play.manual.point.x-receiverPoint.x,play.manual.point.y-receiverPoint.y)<=1.21);
+  game.setFielderInput(1,0);assert.equal(game.defense.trackingTarget,false);
+  assert.equal(game.selectFielder('missing'),false);
+  play.manualTouch(play.clock,play.manual.point);
+  assert.equal(game.selectFielder(original.id),false);
+ }
+});
 test('pause freezes a tapped chase and resume continues toward the same target',()=>{
  const game=new DeviceGame({teamId:'navy-stars',homeTeamId:'navy-stars',manualFielding:true});
  game.start();game.beginFair({quality:.5,launchAngle:40,direction:0});

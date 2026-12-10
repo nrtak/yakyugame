@@ -1,6 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {gameControls} from './game-controls.mjs';
 import {GroundDefense} from './defense-play.mjs';
 const state=changes=>({phase:'ready',userBatting:true,swingAt:null,paused:false,...changes});
+test('field controls use a single snapshot and show switching only when available',()=>{
+ const defense={players:[{id:'mia',name:'Mia',position:'1B'}],activeFielderId:'mia',moveEnabled:true,trackingTarget:true};
+ let reads=0;
+ const match={phase:'field',selectFielder(){},get defense(){reads++;return defense;}};
+ assert.match(gameControls(match).hint,/teammate to switch/);
+ assert.equal(reads,1);
+ assert.match(gameControls({phase:'field'},defense).hint,/Tap grass to move Mia/);
+});
 test('a first baseman holding the bag can relay the ball but cannot throw to himself',()=>{
  const play=new GroundDefense({bases:['coral-club-mia',null,null],runnerTimes:{'coral-club-mia':9},runnerTime:6});
  play.step(play.collectAt+.01);assert.ok(play.throwTo('1B'));
@@ -13,7 +21,7 @@ test('a first baseman holding the bag can relay the ball but cannot throw to him
 
 test('defense identifies the controlled fielder and teaches only the currently available action',()=>{
  const defense={players:[{id:'center',name:'Emi',position:'CF'}],activeFielderId:'center',moveEnabled:true,canFieldAction:true};
- let c=gameControls(state({phase:'field',userBatting:false,defense}));assert.equal(c.heading,'YOU · Emi · CF');assert.match(c.hint,/gold target/);assert.equal(c.throwsVisible,false);
+ let c=gameControls(state({phase:'field',userBatting:false,defense}));assert.equal(c.heading,'YOU · Emi · CF');assert.match(c.hint,/Chase ball/);assert.equal(c.throwsVisible,false);
  c=gameControls(state({phase:'field',userBatting:false,defense:{...defense,canFieldAction:false}}));assert.match(c.hint,/Recovering/);assert.equal(c.fieldActionEnabled,false);
  c=gameControls(state({phase:'field',userBatting:false,defense:{...defense,moveEnabled:false,canThrow:true,ballOwnerId:'center'}}));assert.equal(c.heading,'Emi · BALL SECURED');assert.match(c.hint,/Tap a base/);assert.equal(c.moveVisible,false);assert.equal(c.fieldActionVisible,false);
 });

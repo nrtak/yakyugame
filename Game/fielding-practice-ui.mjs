@@ -14,11 +14,11 @@ export function createFieldingPracticeUI({renderer,defenseControls,overlay,showM
   finally{if(token===epoch)$('fielding-start').disabled=false;}
  }
  function draw(){if(!session?.defense)return;const s=session.defense;renderer.drawDefense({...s,controlRail:true,reducedMotion:reducedMotion(),showCall:false,showReviewNotice:false,throwTargets:true,runnerNames:Object.fromEntries(s.runners.map(r=>[r.id,playerById(r.id).name]))});defenseControls.position(renderer.metrics.defenseCamera,s);}
- function refresh(){if(!session)return;const p=session,s=p.defense,summary=p.phase==='summary',controls=gameControls(p),feedback=defenseFeedback(s);
-  const key=JSON.stringify([p.phase,p.paused,p.index,s.phase,s.ballOwnerId,s.call,s.canThrow,s.trackingTarget,s.canFieldAction,s.canTag,s.tagPending,s.recommendation,s.playOuts,s.throwOptions.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available])]);if(key===signature)return;signature=key;
+ function refresh(){if(!session)return;const p=session,s=p.defense,summary=p.phase==='summary',controls=gameControls(p,s),feedback=defenseFeedback(s);
+  const key=JSON.stringify([p.phase,p.paused,p.index,s.phase,s.ballOwnerId,s.call,s.canThrow,s.activeFielderId,s.trackingTarget,s.canFieldAction,s.canTag,s.tagPending,s.recommendation,s.playOuts,s.throwOptions.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available])]);if(key===signature)return;signature=key;
   $('game').dataset.playMode='field';$('game').classList.toggle('menu-open',p.paused||summary);
   $('hud').hidden=summary;$('coral').textContent=p.team.short;$('coral').style.background=p.team.color;$('half').textContent='DRILL '+(p.index+1)+'/'+FIELDING_DRILLS.length;$('navy').textContent='OUTS '+(p.summary.outs+(p.phase==='field'?(s.playOuts??0):0));$('navy').style.background='#254e6b';$('count').textContent=p.drill.title;
-  $('pause').hidden=summary;$('pause').disabled=summary;$('phase-label').hidden=summary;$('phase-label').textContent='FIELDING PRACTICE';$('replay-tips').hidden=true;
+  $('pause').hidden=summary;$('pause').disabled=summary;$('phase-label').hidden=summary;$('phase-label').textContent=s.moveEnabled?controls.heading:'FIELDING PRACTICE';$('replay-tips').hidden=true;
   for(const id of['action','pad','pitch-picker','pitches','control-hint'])$(id).hidden=true;
   defenseControls.render(controls,s,{active:!summary&&p.phase==='field'});$('move-pad').hidden=!controls.moveVisible;$('move-pad').setAttribute('aria-disabled',String(!controls.moveEnabled));
   $('possession').hidden=summary;$('possession').textContent=feedback.possession;$('play-call').hidden=summary||!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;

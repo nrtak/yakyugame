@@ -36,6 +36,18 @@ test('base contact is continuous and bag-holding uses the incoming camera',()=>{
  }
  assert.equal(sampleRigRunner(clip,{clock:1},{from:0,to:1,arriveAt:4.45,out:true}),null);
 });
+test('a runner with a lead at the same speed keeps the same cadence and waits for departure',()=>{
+ const full={from:1,to:2,arriveAt:4.45};
+ const lead={...full,legStartAt:2,legStartProgress:.5,arriveAt:2+4.45/2};
+ const waiting=sampleRigRunner(clip,{clock:1.9},lead);
+ assert.deepEqual(waiting,sampleRigRunner(clip,{clock:1.9},{from:1,to:1,arriveAt:0}));
+ assert.equal(sampleRigRunner(clip,{clock:2},lead).camera,'1:2');
+ for(const before of [.15,.5,1,2]){
+  const a=sampleRigRunner(clip,{clock:full.arriveAt-before},full);
+  const b=sampleRigRunner(clip,{clock:lead.arriveAt-before},lead);
+  assert.equal(a.frameIndex,b.frameIndex);
+ }
+});
 test('first/home run-through decelerates without changing the adjudicated base contact',()=>{
  const p=new GroundDefense({teamId:'coral-club',batterId:'navy-stars-ryan',bases:['navy-stars-ken','navy-stars-dylan','navy-stars-noah'],target:{x:130,y:280},ballTravel:8});
  for(const r of [p.runners[0],p.runners.find(r=>r.to===4)]){

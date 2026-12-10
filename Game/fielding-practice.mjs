@@ -26,10 +26,12 @@ export class FieldingPractice{
  start(){if(this.paused||this.phase!=='ready')return false;
   const d=this.drill,options={...rigDefenseSettings(this.teamId),teamId:this.teamId,batterId:this.offense.players[0].id,bases:[d.runnerOnFirst?this.offense.players[1].id:null,null,null],...(d.tagSequence?{runnerTimes:{[this.offense.players[1].id]:6}}:{}),outs:0};
   this.play=d.contact?new FlightDefense({...options,contact:d.contact}):new GroundDefense({...options,target:{...d.target},ballTravel:d.ballTravel??1.5});
-  if(this.manualFielding)this.play.enableManualFielding();
+  if(this.manualFielding)this.play.enableManualFielding().trackFieldingTarget();
   this.phase='field';return true;
  }
  throwTo(base){return !this.paused&&this.phase==='field'?this.play.throwTo(base):false;}
+ moveFielderTo(point){return !this.paused&&this.phase==='field'&&this.play.moveFielderTo(point);}
+ selectFielder(id){return !this.paused&&this.phase==='field'&&this.play.selectFielder(id);}
  trackFieldingTarget(){return !this.paused&&this.phase==='field'&&this.play.trackFieldingTarget();}
  setFielderInput(x,y){return !this.paused&&this.phase==='field'?this.play.setFielderInput(x,y):false;}
  performFieldAction(){return !this.paused&&this.phase==='field'?this.play.performFieldAction():false;}

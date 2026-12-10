@@ -10,7 +10,7 @@ export function runsThroughBase(r){return r.to===4||r.from===0&&r.to===1&&!r.hol
 // Keep the contact clock unchanged, then decelerate through first/home.
 // This is visual run-through only: it never awards another base or a force.
 export function runThroughMotion(r,time){
- const speed=90/(r.arriveAt-(r.legStartAt??0)),duration=Math.min(RUN_THROUGH_SECONDS,32/speed),t=Math.max(0,Math.min(duration,time-r.arriveAt));
+ const speed=90*(1-(r.legStartProgress??0))/(r.arriveAt-(r.legStartAt??0)),duration=Math.min(RUN_THROUGH_SECONDS,32/speed),t=Math.max(0,Math.min(duration,time-r.arriveAt));
  return{duration,distance:speed*(t-t*t/(2*duration)),progress:t/duration,speed:speed*(1-t/duration)};
 }
 export const DEFENSE_SPOTS={P:{x:0,y:60.5},C:{x:0,y:-6},'1B':{x:64,y:85},'2B':{x:33,y:130},'3B':{x:-64,y:85},SS:{x:-33,y:130},LF:{x:-125,y:220},CF:{x:0,y:270},RF:{x:125,y:220}};
@@ -19,6 +19,7 @@ export const RECEIVER_OFFSET=4.5,RUNNER_CLEARANCE=3;
 export function receivingPoint(base){const b=BASE_POINTS[base],v={'1B':[-1,0],'2B':[0,-1],'3B':[1,0],HOME:[0,1]}[base];return{x:b.x+v[0]*RECEIVER_OFFSET,y:b.y+v[1]*RECEIVER_OFFSET};}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const clamp=v=>Math.max(0,Math.min(1,v));
+function supportRouteStart(p){return p.routeStartAt??(.16-Math.min(.15,distance(p.start,p.destination)/24));}
 const mix=(a,b,q)=>({x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q});
 const validPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
 const baseIndex=b=>['1B','2B','3B','HOME'].indexOf(b)+1;
@@ -54,7 +55,7 @@ export class GroundDefense {
   this.forces={'1B':batterId};let chain=true;
   for(let i=0;i<3;i++){chain=chain&&Boolean(bases[i]);if(chain)this.forces[BASE_ORDER[i+2]]=bases[i];}
   this.runners=[{id:batterId,from:0,to:1,arriveAt:runnerTime}];
-  bases.forEach((id,i)=>{if(id)this.runners.push({id,from:i+1,to:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?i+2:i+1,arriveAt:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?(runnerTimes[id]??Math.max(.4,runnerTime-.55)):0});});
+  bases.forEach((id,i)=>{if(id)this.runners.push({id,legStartProgress:runnerStarts[id]??0,from:i+1,to:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?i+2:i+1,arriveAt:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?(runnerTimes[id]??Math.max(.4,runnerTime-.55)):0});});
  }
  runnerPoint(r,time=this.clock){
   const retired=this.retired.find(x=>x.id===r.id),at=retired?Math.min(time,retired.at):time;
@@ -71,12 +72,36 @@ export class GroundDefense {
  }
  trackFieldingTarget(){
   if(!this.manual||this.clock>=this.touchAt||this.finished)return false;
-  this.manual.trackingTarget=true;this.manual.input={x:0,y:0};return true;
+  this.manual.waypoint=null;this.manual.trackingTarget=true;this.manual.input={x:0,y:0};return true;
+ }
+ moveFielderTo(point){
+  if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.y< -12||Math.hypot(point.x,point.y)>330||!this.trackFieldingTarget())return false;
+  if(distance(point,this.fieldingTarget)>7)this.manual.waypoint={...point};
+  return true;
+ }
+ selectFielder(id){
+  const m=this.manual,next=this.players.find(p=>p.id===id);
+  if(!m||!next||this.finished||this.clock>=this.touchAt||this.clock<(m.action?.recoverUntil??0))return false;
+  if(next===this.fielder)return this.trackFieldingTarget();
+  const previous=this.fielder,position=this.playerPoint(next);
+  previous.start={...m.point};
+  previous.destination={...next.destination};
+  previous.role=next.role;
+  previous.covering=next.covering;
+  if(previous.covering)this.coverage[previous.covering]=previous;
+  previous.routeStartAt=this.clock;
+  const routeSeconds=distance(previous.start,previous.destination)/24;
+  previous.arriveAt=this.clock+routeSeconds+Math.min(.15,routeSeconds);
+  next.role='field';next.covering=null;
+  this.fielder=next;
+  if(this.plan)this.plan={...this.plan,fielderId:id};
+  Object.assign(m,{id,point:position,moving:false,action:null,velocity:null,motion:{x:0,y:0},startedAt:this.clock,stoppedAt:this.clock});
+  return this.trackFieldingTarget();
  }
  setFielderInput(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y))return false;
   if(!this.manual||this.clock>=this.touchAt||this.finished)return false;
-  this.manual.trackingTarget=false;
+  this.manual.trackingTarget=false;this.manual.waypoint=null;
   const length=Math.max(1,Math.hypot(x,y));this.manual.input={x:x/length,y:y/length};return true;
  }
  fieldBallAt(time){const q=clamp(time/this.ballTravel);return{...mix(BASE_POINTS.HOME,this.target,q),z:Math.abs(Math.sin(q*Math.PI*4))*.6*(1-q)};}
@@ -89,17 +114,33 @@ export class GroundDefense {
  }
  manualTouch(time,ball){const action=this.manual.action;this.pickupAction=action&&time-action.startedAt<.55?action.kind:null;this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.trackingTarget=false;this.manual.input={x:0,y:0};if(this.manual.moving)this.manual.stoppedAt=time;this.manual.moving=false;}
  advanceManual(dt){
-  if(!this.manual||this.clock>=this.touchAt)return;
+  if(!this.manual||this.clock>=this.touchAt||dt<=0)return;
   const m=this.manual,from={...m.point},at=this.clock+dt,action=m.action&&this.clock<m.action.recoverUntil?m.action:null;
   const burst=action?Math.max(0,Math.min(at,action.startedAt+.32)-Math.max(this.clock,action.startedAt)):0;
   if(action){
+   m.velocity=null;
    m.point.x+=action.direction.x*38*burst;m.point.y+=action.direction.y*38*burst;
-  }else if(m.trackingTarget){
-   const target=this.fieldingTarget,dx=target.x-from.x,dy=target.y-from.y,d=Math.hypot(dx,dy);
-   const fraction=d>0?Math.min(1,24*dt/d):0;
-   m.point.x+=dx*fraction;m.point.y+=dy*fraction;
   }else{
-   m.point.x+=m.input.x*24*dt;m.point.y+=m.input.y*24*dt;
+   const target=m.trackingTarget?(m.waypoint??this.fieldingTarget):null;
+   const dx=target?target.x-from.x:m.input.x,dy=target?target.y-from.y:m.input.y;
+   const d=Math.hypot(dx,dy);
+   const speed=target&&d>0?24/d:24;
+   const desired={x:dx*speed,y:dy*speed};
+   if(d>0){
+    // Carry momentum into a turn. Integrating over elapsed time gives the same
+    // response to a thumb movement at different display refresh rates.
+    const prior=m.velocity??desired,decay=Math.exp(-16*dt);
+    const vx=prior.x-desired.x,vy=prior.y-desired.y;
+    const turnTime=(1-decay)/16;
+    m.point.x+=desired.x*dt+vx*turnTime;
+    m.point.y+=desired.y*dt+vy*turnTime;
+    m.velocity={x:desired.x+vx*decay,y:desired.y+vy*decay};
+   }else m.velocity=null;
+   // Finish the last step on the destination, including a tap near a full turn.
+   if(target&&(d<.05||(d<=24*dt&&(target.x-m.point.x)*dx+(target.y-m.point.y)*dy<=0))){
+    m.point={...target};m.velocity=null;
+    if(m.waypoint){m.waypoint=null;m.trackingTarget=false;}
+   }
   }
   // Stay in the playable field, including foul territory behind home.
   m.point.y=Math.max(-12,Math.min(330,m.point.y));const radius=Math.hypot(m.point.x,m.point.y);if(radius>330){m.point.x*=330/radius;m.point.y*=330/radius;}
@@ -113,7 +154,19 @@ export class GroundDefense {
   // Interpolation remains continuous and uses the same arrival time as the call.
   if(p.carry&&time>=p.carry.startAt)return mix(p.carry.from,p.carry.to,clamp((time-p.carry.startAt)/Math.max(.001,p.carry.endAt-p.carry.startAt)));
   if(this.manual?.id===p.id)return{...this.manual.point};
-  return mix(p.start,p.destination,clamp((time-.16)/Math.max(.001,p.arriveAt-.16)));
+  if(!this.manual||p.role==='field'&&p.routeStartAt==null)return mix(p.start,p.destination,clamp((time-.16)/Math.max(.001,p.arriveAt-.16)));
+  const runSeconds=distance(p.start,p.destination)/24;
+  const ramp=Math.min(.15,runSeconds);
+  const start=supportRouteStart(p);
+  const duration=Math.max(.001,p.arriveAt-start),elapsed=clamp((time-start)/duration)*duration;
+  if(ramp===0)return {...p.start};
+  // Support players read contact as it happens. The earlier first step leaves
+  // time to brake at the bag without speeding up their run or changing the call.
+  const remaining=duration-elapsed;
+  let travel=elapsed-ramp/2;
+  if(elapsed<ramp)travel=elapsed*elapsed/(2*ramp);
+  else if(remaining<ramp)travel=duration-ramp-remaining*remaining/(2*ramp);
+  return mix(p.start,p.destination,clamp(travel/(duration-ramp)));
  }
  get activeForces(){
   const dead=new Set(this.retired.map(r=>r.id)),forces={};
@@ -193,13 +246,13 @@ export class GroundDefense {
   const tagVisible=this.lastTag&&t<this.lastTag.at+.45;if(this.tagAttempt){phase='tag-ready';}if(tagVisible){phase='tag';possession='fielding-glove';owner=this.lastTag.holderId;ball={...this.lastTag.runnerPoint,z:3};}
   if(this.finished)phase='complete';
   const options=this.canThrow?Object.keys(BASE_POINTS).filter(b=>b!=='HOME'||this.coverage.HOME).map(base=>{const p=this.predictThrow(base),r=this.runners.find(r=>r.id===this.activeForces[base]),tagRequired=!r&&this.runners.some(r=>r.from>0&&r.to!==r.from&&BASE_ORDER[r.to]===base&&r.arriveAt>t&&!this.retired.some(x=>x.id===r.id));return{base,receiverId:p.receiverId,available:!!p.carry||p.holderId!==p.receiverId,force:Boolean(r),tagRequired,margin:r?r.arriveAt-p.controlAt:null,out:p.out};}):[];
-  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,trackingTarget:!!this.manual?.trackingTarget&&t<this.touchAt&&!this.finished,activeFielderId:this.manual?.id??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
+  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,moveTarget:this.manual?.trackingTarget&&t<this.touchAt?this.manual.waypoint??null:null,trackingTarget:!!this.manual?.trackingTarget&&t<this.touchAt&&!this.finished,activeFielderId:this.manual?.id??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
    throwStart:th?{...th.start}:null,throwEnd:th?{...th.end}:null,throwReleaseAt:th?.releaseAt??null,throwCatchAt:th?.catchAt??null,throwControlAt:th?.controlAt??null,
    previousThrow:this.throws.length>1?(()=>{const t=this.throws.at(-2);return{base:t.base,receiverId:t.receiverId,holderId:t.holderId,start:{...t.start},end:{...t.end},bag:{...BASE_POINTS[t.base]},forceRunnerId:t.runnerId??null,out:t.out,catchAt:t.catchAt,controlAt:t.controlAt};})():null,
    tagMotion:this.tagAttempt?{holderId:this.tagAttempt.holderId,runnerId:this.tagAttempt.id,base:this.tagAttempt.base,armedAt:this.tagAttempt.armedAt,startedAt:this.tagAttempt.motionStartedAt,readyAt:this.tagAttempt.motionStartedAt+(this.tagAttempt.zone?.windupSeconds??0),contactAt:null,outcome:null,zone:this.tagAttempt.zone?structuredClone(this.tagAttempt.zone):null}:tagVisible?{holderId:this.lastTag.holderId,runnerId:this.lastTag.id,base:this.lastTag.base,armedAt:this.lastTag.motionStartedAt,startedAt:this.lastTag.motionStartedAt,readyAt:this.lastTag.motionStartedAt+(this.lastTag.zone?.windupSeconds??0),contactAt:this.lastTag.at,outcome:'out',zone:this.lastTag.zone?structuredClone(this.lastTag.zone):null}:this.lastTagMiss&&t<Math.max(this.lastTagMiss.at,this.lastTagMiss.readyAt)+.4?{...structuredClone(this.lastTagMiss),contactAt:null,outcome:'safe',missAt:this.lastTagMiss.at}:null,
    throwForceRunnerId:th?.runnerId??null,
    pickupAction:this.pickupAction??null,fieldingOrigin:{...BASE_POINTS.HOME},fieldingTouchAt:this.touchAt,fieldingCollectAt:this.collectAt,transferStartAt:th&&!th.carry?(th.startedAt??th.releaseAt-.28):null,transferEndAt:th&&!th.carry?th.releaseAt:null,
-   players:this.players.map(p=>{const carry=p.carry&&t>=p.carry.startAt,manual=this.manual?.id===p.id&&!carry,from=carry?p.carry.from:p.start,to=carry?p.carry.to:p.destination,end=carry?p.carry.endAt:p.arriveAt;return{id:p.id,name:p.name,position:p.position,throws:p.throws,gloveHand:p.gloveHand,role:p.role,covering:p.covering??null,point:this.playerPoint(p),tagging:this.tagAttempt?.holderId===p.id||Boolean(tagVisible&&this.lastTag.holderId===p.id),controlled:manual,fieldAction:manual&&this.manual.action&&t<this.manual.action.recoverUntil?{...this.manual.action,progress:clamp((t-this.manual.action.startedAt)/1.05)}:null,moving:manual?this.manual.moving&&t<this.touchAt:t>(carry?p.carry.startAt:.16)&&t<end,motionStartAt:manual?this.manual.startedAt:carry?p.carry.startAt:.16,motionEndAt:manual?(this.manual.moving?Infinity:this.manual.stoppedAt):end,motion:manual?{...this.manual.motion}:{x:to.x-from.x,y:to.y-from.y},bagContact:p.covering&&t>=end?{...BASE_POINTS[p.covering]}:null};}),
+   players:this.players.map(p=>{const carry=p.carry&&t>=p.carry.startAt,manual=this.manual?.id===p.id&&!carry,from=carry?p.carry.from:p.start,to=carry?p.carry.to:p.destination,end=carry?p.carry.endAt:p.arriveAt,start=carry?p.carry.startAt:this.manual?supportRouteStart(p):.16;return{id:p.id,name:p.name,position:p.position,throws:p.throws,gloveHand:p.gloveHand,role:p.role,covering:p.covering??null,point:this.playerPoint(p),tagging:this.tagAttempt?.holderId===p.id||Boolean(tagVisible&&this.lastTag.holderId===p.id),controlled:manual,fieldAction:manual&&this.manual.action&&t<this.manual.action.recoverUntil?{...this.manual.action,progress:clamp((t-this.manual.action.startedAt)/1.05)}:null,moving:manual?this.manual.moving&&t<this.touchAt:t>start&&t<end,motionStartAt:manual?this.manual.startedAt:start,motionEndAt:manual?(this.manual.moving?Infinity:this.manual.stoppedAt):end,motion:manual?{...this.manual.motion}:{x:to.x-from.x,y:to.y-from.y},bagContact:p.covering&&t>=end?{...BASE_POINTS[p.covering]}:null};}),
    runners:this.runners.map(r=>({...r,point:this.runnerPoint(r),out:this.retired.some(x=>x.id===r.id),taggedAt:this.retired.find(x=>x.id===r.id&&!x.force)?.at??null})),finished:this.finished};
  }
  get resolution(){
@@ -207,6 +260,6 @@ export class GroundDefense {
   const retired=structuredClone(this.retired),outIds=new Set(retired.map(r=>r.id)),third=this.context.outs+retired.length>=3?retired.at(-1):null,cancelRuns=third&&third.force;
   const survivors=this.runners.filter(r=>!outIds.has(r.id)),runs=cancelRuns?[]:survivors.filter(r=>r.to===4&&(!third||r.arriveAt<third.at-1e-8)).sort((a,b)=>a.arriveAt-b.arriveAt).map(r=>r.id);
   return {kind:'defensiveplay',context:structuredClone(this.context),retired,destinations:survivors.filter(r=>r.to<4).map(r=>({id:r.id,base:r.to})),runs,
-   recordAs:liveHitCredit(this.context,retired),detail:this.throw?`${this.throws.map(t=>t.base).join(' → ')}. ${retired.length===3?'Triple play.':retired.length===2?(retired.some(r=>!r.force)?'Double play · Tag out.':'Double play.'):retired.length===1?(retired[0].force?'Force out.':'Tag out.'):this.throw.runnerId||this.throw.tagRunnerId?'Runner reaches safely.':'No force at that base; a tag would be required.'}`:this.manual&&!Number.isFinite(this.collectAt)?'Ball not secured. Runners reach safely.':'Runners reach safely while the ball is held.'};
+   recordAs:liveHitCredit(this.context,retired),detail:this.throw?`${this.throws.map(t=>t.base).join(' â†’ ')}. ${retired.length===3?'Triple play.':retired.length===2?(retired.some(r=>!r.force)?'Double play Â· Tag out.':'Double play.'):retired.length===1?(retired[0].force?'Force out.':'Tag out.'):this.throw.runnerId||this.throw.tagRunnerId?'Runner reaches safely.':'No force at that base; a tag would be required.'}`:this.manual&&!Number.isFinite(this.collectAt)?'Ball not secured. Runners reach safely.':'Runners reach safely while the ball is held.'};
  }
 }
