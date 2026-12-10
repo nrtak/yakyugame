@@ -8,7 +8,8 @@ import {fieldRelayPose} from './field-relay-art.mjs';
 import {secondBasePose} from './second-base-art.mjs';
 import {secondPivotPose} from './second-pivot-art.mjs';
 import {fieldProject} from './field-camera.mjs';
-import {BASE_POINTS} from './defense-play.mjs';
+import {CATCH_CLIPS,CATCH_FRAME_SIZE} from './field-catch-data.mjs';
+import {BASE_POINTS,STANDING_CATCH_HEIGHT} from './defense-play.mjs';
 export {fieldProject};
 // Source coordinates are registered to the feet; images are never mirrored.
 export const LIVE_FIELD_POSES={
@@ -53,6 +54,21 @@ function fieldStandbyPose(s,p){
 export function liveFieldPose(s,p){
  return fieldPlayPose(s,p)??fieldStandbyPose(s,p);
 }
+function flyCatchPose(s,p){
+ const clip=CATCH_CLIPS[p.id];
+ if(!clip||p.throws!==clip.throws||p.gloveHand!==(clip.throws==='R'?'L':'R'))return null;
+ const held=s.airCatch&&s.ballOwnerId===p.id;
+ const contact=held||!s.moveEnabled?s.catchAt:s.catchReachAt??s.landingAt;
+ if(!Number.isFinite(contact))return null;
+ // Hold the open glove until contact; recoil starts only on confirmed possession.
+ const dt=s.clock-contact,progress=held?6+Math.max(0,dt)*16:6+Math.min(0,dt)*18;
+ const index=Math.min(15,Math.max(0,Math.round(progress)));
+ const [w,h]=CATCH_FRAME_SIZE,x=(index%4)*w,y=Math.floor(index/4)*h;
+ const [gx,gy,hx,hy]=clip.frames[index];
+ return {asset:clip.asset,sourceWidth:4*w,rect:[x,y,w,h],anchor:[x+clip.anchor[0],y+clip.anchor[1]],
+  glove:[x+gx,y+gy],hand:[x+hx,y+hy],scale:clip.scale,action:'catch',frameIndex:index,
+  throws:p.throws,gloveHand:p.gloveHand,source:'painted-fly-catch',containsBall:false};
+}
 function fieldPlayPose(s,p){
  if(p.fieldAction){
   if(!['dive','slide'].includes(p.fieldAction.kind))return null;
@@ -72,15 +88,12 @@ function fieldPlayPose(s,p){
  if(APPROVED_FIELD_CAST[p.id]&&p.id.startsWith(s.teamId+'-')){
   const pose=action=>approvedFieldPose(p.id,p.throws,action),receiver=s.players.find(x=>x.id===s.throwToId);
   if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||s.clock>=s.catchAt-.35)){
-   if(s.ballOwnerId===p.id&&s.clock>=s.catchAt+.4){
-    const lowered=pose('recovery');if(lowered)return lowered;
-   }
-   return pose('catch');
+   return flyCatchPose(s,p)??pose('catch');
   }
   // A user-controlled fielder can set the glove before the outcome is known.
   if(s.moveEnabled&&p.id===s.activeFielderId&&!p.moving&&s.phase==='airborne'&&s.landingAt-s.clock<1.15&&
      s.fieldingTarget&&Math.hypot(p.point.x-s.fieldingTarget.x,p.point.y-s.fieldingTarget.y)<6){
-   const waiting=pose('catch');
+   const waiting=flyCatchPose(s,p)??pose('catch');
    if(waiting&&!waiting.containsBall)return waiting;
   }
   const steppedThrow=fieldThrowPose(s,p);if(steppedThrow)return steppedThrow;
@@ -142,6 +155,15 @@ export function liveBallPoint(s,poses){
   return{x:ground.x+offset.x*q**4,y:ground.y-s.ball.z*1.2+(offset.y+(s.catchHeight??6)*1.2)*q**4};
  }
  const incoming=poses.get(s.fielderId);
+ if(s.phase==='airborne'&&incoming?.source==='painted-fly-catch'){
+  const contact=s.moveEnabled?s.catchReachAt??s.landingAt:s.catchAt;
+  const t=Math.min(1,Math.max(0,1+(s.clock-contact)/.34)),blend=t*t*(3-2*t);
+  const actor=s.players.find(p=>p.id===s.fielderId);
+  const pocket=poseLandmark(incoming,poseGround(incoming,actor));
+  const freeY=ground.y-s.ball.z*1.2,height=s.moveEnabled?STANDING_CATCH_HEIGHT:s.catchHeight??6;
+  return{x:ground.x+(pocket.x-ground.x)*blend,
+   y:freeY+(pocket.y-Math.max(0,s.ball.z-height)*1.2-freeY)*blend};
+ }
  if(s.moveEnabled&&s.phase==='airborne'&&incoming?.action==='catch'){
   const fielder=s.players.find(p=>p.id===s.fielderId),foot=fieldProject(fielder.point),glove=poseLandmark(incoming,foot);
   const t=Math.max(0,Math.min(1,(1.15-(s.landingAt-s.clock))/.24)),blend=t*t*(3-2*t);

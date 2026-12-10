@@ -102,7 +102,7 @@ function applyDefense(m,outcome,event,batter,stats){
     if(r.force===true){if(forces[r.base]!==r.id||checked.has(r.id)||behind.some(id=>checked.has(id)))throw Error('Invalid or removed force');}
     else if(r.force===false){
      const to=['1B','2B','3B','HOME'].indexOf(r.base)+1,leg=paths.get(r.id)?.at(-1),arriveAt=leg?.arriveAt??c.runnerTimes?.[r.id]??Math.max(.4,c.runnerTime-.55),d=90/Math.sqrt(2),points=[{x:0,y:0},{x:d,y:d},{x:0,y:2*d},{x:-d,y:d},{x:0,y:0}];
-     const startAt=leg?.startAt??0,lead=leg?0:c.runnerStarts?.[r.id]??0,q=lead+(1-lead)*(r.at-startAt)/(arriveAt-startAt);
+     const startAt=leg?.startAt??c.runnerDepartures?.[r.id]??0,lead=leg?0:c.runnerStarts?.[r.id]??0,q=lead+(1-lead)*(r.at-startAt)/(arriveAt-startAt);
      const validLeg=leg?leg.to===to&&r.at>=startAt:from>=0&&to===from+2&&(c.runnerAdvances?.[r.id]===to||forces[r.base]===r.id&&behind.some(id=>checked.has(id)));
      if(checked.has(r.id)||!validLeg)throw Error('Invalid tag runner or active force');
      const start=points[leg?.from??from+1],end=points[to],expected={x:start.x+(end.x-start.x)*q,y:start.y+(end.y-start.y)*q},tag=r.tag;
@@ -161,7 +161,19 @@ export function applyOutcome(match,outcome){
       advanceOnHit(m,batter,n,event);stats.h++;stats.ab++;m.hits[team]++;event.atBatEnded=true;
       event.title=event.groundRule?'Ground-rule double':outcome.kind==='homerun'?'Home run!':`${batter.name} hits a ${outcome.kind}`;break;
     }
-    case 'groundout':case 'flyout':m.outs++;stats.ab++;event.atBatEnded=true;event.title=outcome.kind==='flyout'?`${batter.name} flies out`:`${batter.name} grounds out`;break;
+    case 'groundout':case 'flyout':{
+      const tag=outcome.tagUp;
+      if(tag&&(outcome.kind!=='flyout'||!tag.id||m.bases[2]!==tag.id||m.outs>=2||typeof tag.safe!=='boolean'))throw Error('Invalid tag-up at home');
+      m.outs++;event.atBatEnded=true;
+      event.title=outcome.kind==='flyout'?`${batter.name} flies out`:`${batter.name} grounds out`;
+      if(!tag?.safe)stats.ab++;
+      if(tag){
+        m.bases[2]=null;event.tagUp={...tag};
+        if(tag.safe){addRun(m,tag.id,event);event.title=`${batter.name} hits a sacrifice fly`;}
+        else{m.outs++;event.playType='doubleplay';event.title='Double play at home';}
+      }
+      break;
+    }
     default:throw new Error(`Unknown outcome ${outcome.kind}`);
   }
   // Resolve the steal on this pitch, once. Fouls and an inning-ending pitch

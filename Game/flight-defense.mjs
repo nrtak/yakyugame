@@ -7,7 +7,20 @@ export class FlightDefense extends GroundDefense {
   const radius=Math.hypot(plan.point.x,plan.point.y),k=Math.min(1,329.99/radius);
   super({...options,target:{x:plan.point.x*k,y:plan.point.y*k},ballTravel:plan.time});
   this.flight=flight;this.plan=plan;
+  this.tagUpSide=options.tagUpSide;
+  this.tagUp=null;
   const firstBounce=Math.min(flight.wallTime??Infinity,flight.landingTime);
+  // With a tag-up available, runners on the bags read an airborne ball.
+  // Schedule forced advances from the first bounce so a missed catch can
+  // continue without moving anyone backward or erasing a force at home.
+  if(this.tagUpSide&&this.context.bases[2]&&this.context.outs<2&&!flight.ground&&!flight.homeRun){
+   for(const r of this.runners){
+    if(!r.from||r.to===r.from||this.context.runnerAdvances[r.id])continue;
+    r.legStartAt=firstBounce;r.arriveAt+=firstBounce;
+    (this.context.runnerDepartures??={})[r.id]=firstBounce;
+    this.context.runnerTimes[r.id]=r.arriveAt;
+   }
+  }
   const landing=battedBallAt(flight,firstBounce);
   if(!flight.ground&&!flight.homeRun&&firstBounce>=this.runnerTime&&Math.hypot(landing.x,landing.y)>=160)this.runners[0].holdAtFirst=true;
   // A ball off the wall must drop and be gathered before the throw back in.
@@ -35,6 +48,40 @@ export class FlightDefense extends GroundDefense {
    return this.fieldBallAt(Math.min(this.flight.stopTime,this.clock+.3));
   return super.fieldingTarget;
  }
+ openTagUp(){
+  if(this.tagUp||!this.tagUpSide||!this.plan.airCatch||!this.context.bases[2]||this.context.outs===2||
+     this.clock<this.plan.time||this.manual&&!Number.isFinite(this.touchAt))return;
+  const runner=this.runners.find(r=>r.from===3);
+  const depth=Math.hypot(this.plan.point.x,this.plan.point.y);
+  const duration=90/(23.5*(playerById(runner.id).speed/75)**.35);
+  this.tagUp={id:runner.id,deadline:this.plan.time+1.8,duration,sent:false};
+  if(this.tagUpSide==='cpu'&&depth>=205)this.sendHome();
+ }
+ sendHome(){
+  const play=this.tagUp;
+  if(!play||play.sent||this.clock>=play.deadline)return false;
+  // The caught batter removes every force. Each other runner stays on their original bag.
+  this.forces={};
+  for(const r of this.runners){
+   if(!r.from)continue;
+   r.to=r.from;r.arriveAt=0;r.legStartAt=0;r.legStartProgress=0;
+  }
+  this.retired.push({id:this.context.batterId,base:null,force:false,at:this.plan.time});
+  const runner=this.runners.find(r=>r.id===play.id);
+  play.sent=true;runner.to=4;runner.legStartAt=this.clock;runner.arriveAt=this.clock+play.duration;
+  this.collectAt=this.plan.time+.55;
+  return true;
+ }
+ get plateRunner(){return this.tagUp?.sent?this.runners.find(r=>r.id===this.tagUp.id):null;}
+ // A long outfield return loses speed over its flight. Short infield throws
+ // retain their usual timing. This keeps the depth of the catch consequential.
+ get throwSpeed(){
+  if(!this.plateRunner)return super.throwSpeed;
+  const depth=Math.hypot(this.plan.point.x,this.plan.point.y);
+  return Math.max(91,125-Math.max(0,depth-125)*.21);
+ }
+ get recommendation(){return this.plateRunner?(this.canThrow?'HOME':null):super.recommendation;}
+ throwTo(base){return (!this.plateRunner||base==='HOME')&&super.throwTo(base);}
  advanceOnDeepHit(){
   if(this.flight.homeRun||this.context.outs+this.retired.length>=3)return;
   const bounce=this.flight.ground?0:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity);
@@ -78,24 +125,52 @@ export class FlightDefense extends GroundDefense {
   // Stop at each bag even when a replay advances its clock in one large step.
   let state;
   while(dt>1e-9&&!this.finished){
-   const step=Math.min(.05,dt);state=super.step(step);dt-=step;
-   if(this.advanceOnDeepHit())state=this.state;
+   // Begin the catcher's automatic tag at possession even if a display tick
+   // crosses both receipt and the runner's arrival.
+   const receipt=this.plateRunner&&this.throw?.controlAt;
+   const step=Math.min(.05,dt,receipt>this.clock?receipt-this.clock:Infinity);state=super.step(step);dt-=step;
+   this.openTagUp();
+   // The throw command includes the catcher's tag attempt. The runner is
+   // retired only if the glove reaches them before they touch the plate.
+   if(this.plateRunner&&this.throw&&!this.tagAttempt&&!this.lastTag)this.tagRunner(this.tagUp.id);
+   if(this.tagUp||this.advanceOnDeepHit())state=this.state;
   }
   return state??this.state;
  }
  manualTouch(time,ball){super.manualTouch(time,ball);this.plan={...this.plan,time,point:{...ball},airCatch:!this.flight.ground&&time<this.flight.landingTime&&(this.flight.wallTime===null||time<this.flight.wallTime)};}
- get canThrow(){if(this.plan?.airCatch||this.plan?.homeRun)return false;return super.canThrow;}
- get tagOptions(){return this.plan?.airCatch||this.plan?.homeRun?[]:super.tagOptions;}
+ get canThrow(){if(this.plateRunner)return !this.throw&&this.clock<this.plateRunner.arriveAt&&this.clock>=this.collectAt&&(!this.manual?.action||this.clock>=this.manual.action.recoverUntil);if(this.plan?.airCatch||this.plan?.homeRun)return false;return super.canThrow;}
+ get tagOptions(){return this.plateRunner?super.tagOptions:this.plan?.airCatch||this.plan?.homeRun?[]:super.tagOptions;}
  get fieldActionKind(){
   const firstContact=Math.min(this.flight.landingTime,this.flight.wallTime??Infinity);
   return !this.flight.ground&&this.clock<firstContact?'dive':'slide';
  }
- get finishAt(){if(this.manual&&!Number.isFinite(this.touchAt))return super.finishAt;if(this.plan?.airCatch||this.plan?.homeRun)return this.plan.time+1;return super.finishAt;}
+ get finishAt(){
+  if(this.plateRunner)return Math.max((this.lastTag?.at??this.plateRunner.arriveAt)+.75,(this.throw?.controlAt??0)+.25);
+  if(this.tagUp&&this.tagUpSide==='user')return this.tagUp.deadline;
+  if(this.manual&&!Number.isFinite(this.touchAt))return super.finishAt;
+  if(this.plan?.airCatch||this.plan?.homeRun)return this.plan.time+1;return super.finishAt;
+ }
  get state(){
   const s=super.state;if(!this.plan)return s;
+  for(const r of s.runners){
+   if(r.legStartAt>s.clock&&this.context.runnerDepartures?.[r.id]===r.legStartAt){r.to=r.from;r.arriveAt=0;}
+  }
   s.flightType=this.flight.ground?'Ground ball':this.flight.angle<25?'Line drive':'Fly ball';s.launchAngle=this.flight.angle;s.airCatch=Boolean(this.plan.airCatch)&&(!this.manual||Number.isFinite(this.touchAt));s.catchAt=this.plan.time;s.catchHeight=this.plan.point.z;
-  if(this.manual&&!Number.isFinite(this.touchAt)){s.ball=this.fieldBallAt(this.clock);s.phase=this.finished?'complete':this.fieldActionKind==='dive'?'airborne':'approach';s.possession='free';s.ballOwnerId=null;s.landingAt=this.flight.ground?this.flight.stopTime:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity);s.fieldingTarget=this.fieldingTarget;s.catchWindow=s.ball.z<=16&&Math.hypot(s.ball.x-this.manual.point.x,s.ball.y-this.manual.point.y)<=12;return s;}
+  if(this.manual&&!Number.isFinite(this.touchAt)){s.ball=this.fieldBallAt(this.clock);s.phase=this.finished?'complete':this.fieldActionKind==='dive'?'airborne':'approach';s.possession='free';s.ballOwnerId=null;s.landingAt=this.flight.ground?this.flight.stopTime:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity);s.fieldingTarget=this.fieldingTarget;s.catchReachAt=Math.min(s.landingAt,this.flight.catchReachAt);s.catchWindow=s.ball.z<=16&&Math.hypot(s.ball.x-this.manual.point.x,s.ball.y-this.manual.point.y)<=12;return s;}
   if(this.clock<this.plan.time){s.ball=battedBallAt(this.flight,this.clock);s.phase=this.fieldActionKind==='dive'?'airborne':'approach';s.possession='free';s.ballOwnerId=null;}
+  if(this.tagUp){
+   s.sendHomeAvailable=this.tagUpSide==='user'&&!this.tagUp.sent&&this.clock<this.tagUp.deadline;
+   if(this.plateRunner){
+    s.tagUpRunnerId=this.tagUp.id;s.airCatch=!this.throw;
+    s.canTag=false;s.throwOptions=s.throwOptions.filter(o=>o.base==='HOME');
+    const batter=s.runners.find(r=>r.id===this.context.batterId);
+    batter.taggedAt=null;
+    if(!this.throw){s.phase='caught';s.ballOwnerId=this.fielder.id;s.possession='fielding-glove';s.ball={...this.plan.point,z:6};}
+    s.call=this.lastTag?'out':this.clock>=this.plateRunner.arriveAt?'safe':null;
+    s.playType=this.lastTag?'doubleplay':null;
+    return s;
+   }
+  }
   if(this.plan.airCatch){
    s.runners=s.runners.map(r=>r.id===this.context.batterId?{...r,out:this.clock>=this.plan.time}:this.context.outs<2?{...r,to:r.from,arriveAt:0,point:{...BASE_POINTS[['HOME','1B','2B','3B'][r.from]]}}:r);
    if(this.clock>=this.plan.time){s.ball={...this.plan.point,z:6};s.ballOwnerId=this.fielder.id;s.possession='fielding-glove';s.phase=this.finished?'complete':'caught';s.playOuts=1;s.call='out';}
@@ -103,5 +178,7 @@ export class FlightDefense extends GroundDefense {
   if(this.plan.homeRun){s.phase=this.finished?'complete':this.clock>=this.plan.time?'homerun':'airborne';s.ball=battedBallAt(this.flight,this.clock);s.possession='free';s.ballOwnerId=null;s.call=this.clock>=this.plan.time?'homerun':null;s.runners=[];}
   return s;
  }
- get resolution(){if(!this.finished)return null;if(this.plan.homeRun)return{kind:'homerun',detail:'The ball cleared the fence above the wall.'};if(this.plan.airCatch&&(!this.manual||Number.isFinite(this.touchAt)))return{kind:'flyout',detail:'Caught before the bounce. Runners held their bases.'};return super.resolution;}
+ get resolution(){if(!this.finished)return null;
+  if(this.plateRunner)return{kind:'flyout',tagUp:{id:this.tagUp.id,safe:!this.lastTag},detail:this.lastTag?'The catcher tagged the runner before home.':'The runner tagged up and scored.'};
+  if(this.plan.homeRun)return{kind:'homerun',detail:'The ball cleared the fence above the wall.'};if(this.plan.airCatch&&(!this.manual||Number.isFinite(this.touchAt)))return{kind:'flyout',detail:'Caught before the bounce. Runners held their bases.'};return super.resolution;}
 }

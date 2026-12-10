@@ -83,11 +83,11 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);
   if(markers){
    $('throws').hidden=true;$('defense-more').hidden=true;
-   const bounds=$('game').getBoundingClientRect(),buttons=[...layer.querySelectorAll('[data-base]')];
+   const bounds=$('game').getBoundingClientRect(),buttons=[...layer.querySelectorAll('[data-base]')].filter(b=>controls.bases.find(t=>t.base===b.dataset.base)?.available!==false);
    const blocked=['hud','pause','phase-label','message','control-hint','possession','play-call','tag-runner'].flatMap(id=>{const el=$(id);if(!el||el.hidden)return[];const r=el.getBoundingClientRect();return r.width&&r.height?[{x:r.left-bounds.left,y:r.top-bounds.top,width:r.width,height:r.height}]:[];});
    const targets=buttons.flatMap(b=>{const p=fieldTargetPosition(b.dataset.base,camera),target=controls.bases.find(t=>t.base===b.dataset.base);return p?[{base:b.dataset.base,x:p.x*bounds.width,y:p.y*bounds.height,recommended:target.recommended}]:[];});
    const positions=layoutFieldTargets(targets,{width:bounds.width,height:bounds.height,blocked});
-   if(positions.length!==buttons.length){layer.hidden=true;$('throws').hidden=false;$('defense-rail').hidden=false;$('defense-rail').dataset.fieldTargets='false';for(const b of $('throws').querySelectorAll('[data-base]'))b.hidden=false;return;}
+   if(positions.length!==buttons.length){layer.hidden=true;$('throws').hidden=false;$('defense-rail').hidden=false;$('defense-rail').dataset.fieldTargets='false';for(const b of $('throws').querySelectorAll('[data-base]'))b.hidden=controls.bases.find(t=>t.base===b.dataset.base)?.available===false;return;}
    for(const b of buttons){const point=fieldTargetPosition(b.dataset.base,camera),rect=positions.find(p=>p.base===b.dataset.base);if(!point||!rect){b.hidden=true;continue;}
     const target=controls.bases.find(t=>t.base===b.dataset.base);
     const edge=rect.edge;b.style.left=rect.x+'px';b.style.top=rect.y+'px';b.style.width=rect.width+'px';b.style.height=rect.height+'px';b.classList.toggle('edge-target',edge);
@@ -109,6 +109,7 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   $('defense-more').hidden=!controls.throwsVisible;$('defense-more').disabled=!!controls.paused;$('defense-more').textContent=expanded?'Suggested play':'Other bases';$('defense-more').setAttribute('aria-expanded',String(expanded));
   $('defense-rail').dataset.expanded=String(expanded);
   for(const b of document.querySelectorAll('[data-base]')){const target=controls.bases.find(t=>t.base===b.dataset.base),field=b.classList.contains('field-target');b.hidden=field?!controls.throwsVisible:!expanded&&!target.recommended;b.disabled=!target.enabled;b.classList.toggle('recommended',target.recommended);b.setAttribute('aria-label',target.ariaLabel);
+   if(target.available===false)b.hidden=true;
    const title=document.createElement('b'),hint=document.createElement('small');title.textContent=field?target.label:'Throw to '+names[target.base];hint.textContent=target.recommended?'Suggested':target.detail==='Tag needed'?'Tag needed':field?'Throw here':target.detail==='Force out'?'Beat the runner':target.detail==='Runner ahead'?'Runner ahead':'Return the ball';b.replaceChildren(title,hint);
   }
   position(lastCamera);

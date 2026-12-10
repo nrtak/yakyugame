@@ -35,7 +35,8 @@ export function judgeSwing(pitch, aim, impactTime, {forgiving=false}={}) {
   const absTime = Math.abs(timingMs),aimError=distance/(forgiving?1.5:1);
   const timing = absTime <= 45 ? 'On time' : timingMs < 0 ? 'Early' : 'Late';
   if (absTime > 170 || aimError > 0.9) {
-    return { kind: 'miss', title: 'Swing and miss', points: 0, timing, timingMs, distance, quality: 0,
+    const missCue=absTime/170>=aimError/.9?(timingMs<0?'Early':'Late'):'Aim';
+    return { kind: 'miss', title: 'Swing and miss', points: 0, timing, timingMs, distance, missCue, quality: 0,
       detail: absTime > 170 ? (timingMs < 0 ? 'A little early. Let the ball travel closer to the plate.' : 'A little late. Start your swing just before the ball reaches the plate.') : 'Move the aiming ring closer to the ball.' };
   }
   if (absTime > 115 || aimError > 0.64) {

@@ -134,6 +134,18 @@ function openTip(role){
   return item;
  }));
 }
+function renderSwingCue(result,aim,pitch){
+ const cue=$('swing-cue'),why=result?.missCue;
+ cue.hidden=!why;
+ if(!why)return;
+ const dx=why==='Aim'?pitch.x-aim.x:0,dy=why==='Aim'?pitch.y-aim.y:0;
+ const note=why==='Aim'?(Math.abs(dy)>=Math.abs(dx)?(dy>0?'Aim higher':'Aim lower'):(dx>0?'Aim right':'Aim left')):why;
+ if(cue.lastElementChild.textContent!==note){
+  cue.lastElementChild.textContent=note;
+  cue.querySelector('use').setAttribute('href',why==='Aim'?'#gi-aim':'#gi-clock');
+ }
+}
+$('send-home').addEventListener('click',()=>{if(game.sendHome())update();});
 function update(){
  if(fieldingPractice.activity){fieldingPractice.update();return;}
  if(storySpotlight.activity){storySpotlight.update();return;}
@@ -141,7 +153,7 @@ function update(){
  if(practice){updatePractice();return;}
  const tip=tipForGame(game);if(tip&&!pacing.active&&!preparing&&!game.paused&&!activeTip&&!profiles.current.tutorials.includes(tip))openTip(tip);
  const m=game.match,field=['field','steal'].includes(game.phase),fieldView=field||game.phase==='review'&&!!lastField,s=game.defense;
- const signature=JSON.stringify([pacing.active,menuPage,preparing,loadError,activeTip,pitchPickerOpen,game.phase,game.stealIntent,game.steal?.runnerId,game.paused,game.userBatting,game.swingAt!==null,game.pitchKind,game.batter.id,game.pitcher.id,m.score,m.inning,m.half,m.balls,m.strikes,m.outs,m.over,s?.phase,s?.possession,s?.call,s?.ballOwnerId,s?.throwToId,s?.target,s?.canThrow,s?.activeFielderId,s?.moveEnabled,s?.trackingTarget,s?.canFieldAction,s?.canTag,s?.tagPending,s?.recommendation,s?.playOuts,s?.flightType,s?.throwOptions?.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available]),game.event?.title,game.event?.detail]);
+ const signature=JSON.stringify([pacing.active,menuPage,preparing,loadError,activeTip,pitchPickerOpen,game.phase,game.stealIntent,game.steal?.runnerId,game.paused,game.userBatting,game.swingAt!==null,game.pitchKind,game.batter.id,game.pitcher.id,m.score,m.inning,m.half,m.balls,m.strikes,m.outs,m.over,s?.phase,s?.possession,s?.call,s?.ballOwnerId,s?.throwToId,s?.target,s?.canThrow,s?.activeFielderId,s?.moveEnabled,s?.trackingTarget,s?.canFieldAction,s?.canTag,s?.tagPending,s?.recommendation,s?.playOuts,s?.flightType,s?.sendHomeAvailable,s?.tagUpRunnerId,s?.throwOptions?.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available]),game.event?.title,game.event?.detail]);
  if(signature===uiSignature)return;uiSignature=signature;
  if(m.over&&recordedMatch!==m)results();
  if(!m.over&&!preparing&&matchRunId&&!['menu','final'].includes(game.phase))matchSaves.save(matchProfileId,{runId:matchRunId,series:matchSeries,cup:matchCup,game});
@@ -151,7 +163,9 @@ function update(){
  }
  const teams=game.teams;$('coral').textContent=teams[0].short+' '+m.score[0];$('navy').textContent=teams[1].short+' '+m.score[1];$('coral').style.background=teams[0].color;$('navy').style.background=teams[1].color;$('half').textContent=m.over?'FINAL':((game.phase==='review'&&game.atBat?game.atBat.half:m.half)===0?'TOP':'BOT')+' '+(game.phase==='review'&&game.atBat?game.atBat.inning:m.inning);renderMatchCount($('count'),game);
  const storySeries=matchStory?profiles.current.progression.activeSeries:null;$('story-pause').hidden=!storySeries;$('story-pause').textContent=storySeries?'Story: '+storyChapter(storySeries).title+' · '+storyChapter(storySeries).ownWins+'–'+storyChapter(storySeries).rivalWins+' · First to two wins · '+(()=>{const f=storyFocusProgress(game.match,game.teamId,storySeries.story.focus??'contact');return f.title+': '+Math.min(f.value,f.target)+'/'+f.target;})():'';
- const controls=gameControls(game,s),starting=pacing.active;renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=matchStory&&!pacing.changeSides?'Chapter goal: '+STORY_FOCUSES[storySeries.story.focus??'contact'].detail:game.userBatting?'You are batting · The pitcher controls the next pitch':'You are pitching · Choose a pitch, aim, then tap Pitch';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').setAttribute('aria-label',controls.actionLabel+' · '+controls.actionDetail);$('action').disabled=!controls.actionEnabled||starting||preparing;
+ const controls=gameControls(game,s),starting=pacing.active;
+ $('send-home').hidden=!(game.phase==='field'&&game.userBatting&&s?.sendHomeAvailable&&!game.paused);
+ renderSwingCue(game.phase==='review'&&game.atBat?.userBatting&&!game.paused?game.contact:null,game.aim,game.pitch);renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=matchStory&&!pacing.changeSides?'Chapter goal: '+STORY_FOCUSES[storySeries.story.focus??'contact'].detail:game.userBatting?'You are batting · The pitcher controls the next pitch':'You are pitching · Choose a pitch, aim, then tap Pitch';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').setAttribute('aria-label',controls.actionLabel+' · '+controls.actionDetail);$('action').disabled=!controls.actionEnabled||starting||preparing;
  if(!controls.pitchesVisible||game.paused)pitchPickerOpen=false;
  $('pitch-picker').hidden=!controls.pitchesVisible;$('pitch-picker').disabled=game.paused||starting||preparing;$('pitch-picker').textContent=PITCH_TYPES[game.pitchKind].name+' · Change';$('pitch-picker').setAttribute('aria-expanded',String(pitchPickerOpen));$('pitches').hidden=!controls.pitchesVisible||!pitchPickerOpen;
  $('phase-label').hidden=['menu','final'].includes(game.phase);$('phase-label').textContent=controls.heading;$('control-hint').hidden=['menu','final','review'].includes(game.phase);$('control-hint').textContent=controls.hint;$('game').dataset.playMode=fieldView?'field':game.userBatting?'bat':'pitch';
@@ -168,6 +182,8 @@ function update(){
   message=game.event.title+' · '+detail;
  }
  else if(game.phase==='flight'&&!game.userBatting)message=PITCH_TYPES[game.pitch.kind].name+' · '+PITCH_TYPES[game.pitch.kind].hint;
+ if(game.phase==='field'&&s?.sendHomeAvailable)message='Tag up? Your runner holds unless you send them.';
+ if(game.phase==='field'&&s?.tagUpRunnerId)message=s.call==='safe'?'Safe at home':s.call==='out'?'Tagged out at home':s.throwFromId?'Play at the plate':game.userBatting?'Runner heading home':'Runner tagging up · Throw home';
  $('message').textContent=loadError||message;$('matchup-error').textContent=loadError;$('matchup-error').hidden=!loadError;
  const feedback=defenseFeedback(field?s:game.phase==='review'?lastField:null);$('possession').hidden=!field;$('possession').textContent=feedback.possession;$('play-call').hidden=!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
  $('hud').hidden=game.phase==='menu';$('pause').hidden=game.phase==='menu';$('message').hidden=game.phase==='menu';
@@ -191,6 +207,7 @@ async function begin(){if(!loaded||preparing)return;const saved=matchSaves.read(
 async function resumeSavedGame(){if(!loaded||preparing)return;const saved=matchSaves.read(profiles.current.id);if(!saved){refreshProfile();return;}game=resumeMatchCheckpoint(saved.checkpoint);game.manualFielding=true;matchProfileId=profiles.current.id;matchRunId=saved.runId;matchSeries=saved.series;matchCup=!!saved.cup;matchStory=matchSeries&&!!profiles.current.progression.activeSeries?.story&&profiles.current.progression.activeSeries.pendingMatchId===matchRunId;$('play-mode').value=matchCup?'cup':matchSeries?'series':'single';lastField=null;activeTip=null;lastPresentedEvent=null;effects.clear();await prepareAndAdvance(true,{resumed:true});}
 async function startPractice(){if(!loaded||preparing)return;const p=PRACTICE_CAPTAINS.find(p=>p.id===$('practice-captain').value),token=++loadEpoch;preparing=true;$('practice-start').disabled=true;$('practice-error').textContent='Loading captain…';try{await renderer.prepareBatter(p.id,p.bats);if(token!==loadEpoch)return;practice=new CaptainBattingPractice(p.id);practiceProfileId=profiles.current.id;practiceRunId=newGameId();effects.clear();activeTip=null;practice.start();last=performance.now();}catch{$('practice-error').textContent='Character images could not load. Please try again.';}finally{if(token===loadEpoch){preparing=false;$('practice-start').disabled=false;update();}}}
 function updatePractice(){
+ renderSwingCue(practice.phase==='result'&&!practice.paused?practice.result:null,practice.aim,practice.pitch);
  const s=practice,summary=s.phase==='summary';$('hud').hidden=false;$('coral').textContent=s.player.name;$('navy').textContent=s.player.bats+' BAT';$('half').textContent='PITCH '+Math.min(10,s.index+1)+'/10';$('count').textContent=s.results.filter(r=>r.kind==='hit').length+' fair hits · Batting practice';
  $('pause').hidden=false;$('pause').disabled=summary;$('pitch-picker').hidden=$('pitches').hidden=$('throws').hidden=$('tag-runner').hidden=$('next').hidden=$('possession').hidden=$('play-call').hidden=true;$('replay-tips').hidden=true;
  $('action').hidden=summary;$('action').disabled=s.paused||s.phase!=='flight'||s.swingAt!==null;$('action').querySelector('b').textContent='SWING';$('action').querySelector('small').textContent=s.swingAt!==null?'SWUNG':s.phase==='flight'?'TAP NOW':'GET READY';$('pad').hidden=summary;$('pad').setAttribute('aria-disabled',String(s.paused||s.swingAt!==null));

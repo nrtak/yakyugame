@@ -5,6 +5,7 @@ import {firstTagContact,liveHitCredit} from './defense-tags.mjs';
 const D=90/Math.sqrt(2);
 export const BASE_POINTS={'HOME':{x:0,y:0},'1B':{x:D,y:D},'2B':{x:0,y:2*D},'3B':{x:-D,y:D}};
 export const BASE_ORDER=['HOME','1B','2B','3B','HOME'];
+export const STANDING_CATCH_HEIGHT=8;
 export const RUN_THROUGH_SECONDS=1.4;
 export function runsThroughBase(r){return r.to===4||r.from===0&&r.to===1&&!r.holdAtFirst;}
 // Keep the contact clock unchanged, then decelerate through first/home.
@@ -147,7 +148,7 @@ export class GroundDefense {
   const motion={x:m.point.x-from.x,y:m.point.y-from.y},moving=Math.hypot(motion.x,motion.y)>1e-6;
   if(moving){if(!m.moving)m.startedAt=this.clock;m.motion=motion;}else if(m.moving)m.stoppedAt=at;m.moving=moving;
   const ball=this.fieldBallAt(at),reach=action&&at<action.startedAt+.55?8:5.5;
-  if(at>=.16&&ball.z<=(action?(action.kind==='dive'?4:1.5):8)&&distance(m.point,ball)<=reach)this.manualTouch(at,ball);
+  if(at>=.16&&ball.z<=(action?(action.kind==='dive'?4:1.5):STANDING_CATCH_HEIGHT)&&distance(m.point,ball)<=reach)this.manualTouch(at,ball);
  }
  playerPoint(p,time=this.clock){
   // Coverage paths end to the side of the bag, never on the runner's target.
@@ -172,7 +173,7 @@ export class GroundDefense {
   const dead=new Set(this.retired.map(r=>r.id)),forces={};
   for(const [base,id]of Object.entries(this.forces)){
    const runner=this.runners.find(r=>r.id===id),behind=runner.from===0?[]:[this.context.batterId,...this.context.bases.slice(0,runner.from-1).filter(Boolean)];
-   if(!runner.legStartAt&&!dead.has(id)&&behind.every(id=>!dead.has(id)))forces[base]=id;
+   if(!this.context.extraLegs?.[runner.id]?.length&&!dead.has(id)&&behind.every(id=>!dead.has(id)))forces[base]=id;
   }return forces;
  }
  get canThrow(){return !this.finished&&this.context.outs+this.retired.length<3&&(!this.manual?.action||this.clock>=this.manual.action.recoverUntil)&&(this.manual&&!this.throw||this.runners.some(r=>r.arriveAt>this.clock&&!this.retired.some(x=>x.id===r.id)))&&this.clock>=(this.throw?this.throw.controlAt+.08:this.collectAt)&&(!this.lastTag||this.clock>=this.lastTag.at+.18);}
@@ -182,10 +183,11 @@ export class GroundDefense {
   return this.runners.filter(r=>r.from>0&&r.to!==r.from&&this.clock<r.arriveAt-1e-8&&!this.retired.some(x=>x.id===r.id)&&this.activeForces[BASE_ORDER[r.to]]!==r.id&&distance(point,BASE_POINTS[BASE_ORDER[r.to]])<=8).map(r=>({id:r.id,base:BASE_ORDER[r.to],holderId:holder.id}));
  }
  tagRunner(id){const target=this.tagOptions.find(t=>!id||t.id===id);if(!target)return false;const z=this.context.tagZoneById[target.holderId],zone=z?.base===target.base?structuredClone(z):null,controlAt=this.throw?this.throw.controlAt:this.collectAt;this.lastTagMiss=null;this.tagAttempt={...target,armedAt:this.clock,motionStartedAt:zone?Math.max(this.clock,controlAt+(zone.secureSeconds??.18)):this.clock,controlAt,zone};return true;}
+ get throwSpeed(){return 125;}
  predictThrow(base,at=this.clock){
   const receiver=this.coverage[base];if(!receiver)throw Error('Unknown throw target');
   const holder=this.throw?this.players.find(p=>p.id===this.throw.receiverId):this.fielder;
-  const setupSeconds=this.context.throwSetupById[holder.id]??this.context.throwSetupSeconds,releaseAt=at+setupSeconds,start=this.playerPoint(holder,at),speed=125;let flight=.4,end;
+  const setupSeconds=this.context.throwSetupById[holder.id]??this.context.throwSetupSeconds,releaseAt=at+setupSeconds,start=this.playerPoint(holder,at),speed=this.throwSpeed;let flight=.4,end;
   for(let i=0;i<6;i++){end=this.playerPoint(receiver,releaseAt+flight);flight=Math.max(.18,distance(start,end)/speed);}
   const catchAt=releaseAt+flight,controlAt=Math.max(catchAt,receiver.arriveAt),runner=this.runners.find(r=>r.id===this.activeForces[base]);
   const carryEnd=receivingPoint(base),carryTime=distance(start,carryEnd)/24+.08;

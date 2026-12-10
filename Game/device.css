@@ -645,3 +645,38 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  #menu .matchup-art{flex-basis:clamp(178px,27dvh,245px)}
  #menu .matchup-art #matchup-title{margin-bottom:5px}
 }
+
+/* One consistent set of line icons accompanies the written labels. */
+.icon-library{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.game-icon{width:1.22em;height:1.22em;flex:none;vertical-align:-.21em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#overlay .panel-header :is(h1,h2) .game-icon,#menu .panel-header h2 .game-icon{margin-inline-end:.35em}
+#home .club-tools .game-icon,#home .practice-group .game-icon{width:18px;height:18px;margin-inline-end:4px}
+#home .club-tools button{color:#143448;background:#f8fcf8e8;font-size:clamp(13px,1.65cqw,17px);font-weight:720}
+#home .practice-group button{font-size:clamp(14px,1.7cqw,17px)}
+#home .mode-card strong{letter-spacing:-.035em}
+#overlay .card .panel :is(.hint,.panel-intro,.settings-grid small),#overlay #menu .hint{font-size:clamp(15px,1.65cqw,17px);line-height:1.45;color:#304d61}
+#overlay .card .panel :is(label,summary),#menu :is(label,summary,legend){font-size:clamp(15px,1.65cqw,17px);line-height:1.35}
+#overlay .card :is(select,input[type=text]){font-size:16px}
+#overlay :is(button,summary,select,input):focus-visible,#game #send-home:focus-visible{outline:3px solid #00778a;outline-offset:2px}
+#game[data-play-mode=field] #message{font-size:clamp(13px,1.8cqw,18px);height:auto;line-height:1.22;text-shadow:0 1px 3px #081d2e}
+#game #send-home{position:absolute;z-index:5;right:max(3%,var(--safe-right));bottom:max(3%,var(--safe-bottom));min-height:50px;display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border:2px solid #fff4c9;border-radius:14px;background:#ffda65;color:#102e43;font:800 clamp(16px,2cqw,20px)/1.2 system-ui;box-shadow:0 3px 10px #06203366}
+#game #swing-cue{position:absolute;left:50%;bottom:max(3%,var(--safe-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:12px;border:1px solid #c5dbde;background:#102d43f5;color:white;font:750 clamp(15px,1.8cqw,19px)/1.2 system-ui;z-index:3;pointer-events:none;white-space:nowrap}
+#swing-cue .game-icon{color:#ffdd71}
+#game :is(#swing-cue,#send-home)[hidden]{display:none}
+#game[data-play-mode=bat]:has(#steals:not([hidden])) #message{
+ bottom:calc(max(6%,var(--safe-bottom) + 7px) + 63px);
+}
+#game[data-play-mode=bat]:has(#steals:not([hidden])) #swing-cue{
+ top:max(17%,calc(3% + 48px));bottom:auto;left:max(3%,var(--safe-left));transform:none;
+}
+#game:has(#steals:not([hidden])):has(#swing-cue:not([hidden])) #phase-label{visibility:hidden}
+@media(max-width:600px){
+ #game[data-play-mode=bat]:has(#steals button:nth-child(3)):has(#steals:not([hidden])) #message{
+  bottom:calc(max(6%,var(--safe-bottom) + 7px) + 107px);
+ }
+}
+#game:not(.menu-open) #swing-cue:not([hidden]){animation:swing-cue-life 1.05s both}
+@keyframes swing-cue-life{0%{opacity:.1}10%,82%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#game:not(.menu-open) #swing-cue:not([hidden]){animation:none}}
+#field-targets .field-target.recommended::before{content:'◆';position:absolute;top:-10px;left:50%;transform:translateX(-50%);font-size:14px;line-height:1;color:#17364d;text-shadow:0 0 2px white}
+@media(max-width:560px){#home .club-tools{flex-wrap:wrap}#home .club-tools .game-icon{width:15px;height:15px;margin-inline-end:2px}}

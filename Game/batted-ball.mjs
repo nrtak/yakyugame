@@ -1,4 +1,4 @@
-import {DEFENSE_SPOTS} from './defense-play.mjs';
+import {DEFENSE_SPOTS,STANDING_CATCH_HEIGHT} from './defense-play.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const PARK_FENCE={distance:330,height:8};
 // Distances are feet, time seconds. Outcomes come from flight and interception.
@@ -8,6 +8,8 @@ export function createBattedBall(contact,batter){
  const speed=(48+q*98)*(1+((batter.power??75)-75)*.003),vx=speed*Math.cos(r),vz=speed*Math.sin(r),g=32.174;
  const landingTime=(vz+Math.sqrt(vz*vz+2*g*3))/g,ground=angle<8,rollTime=Math.sqrt((65+q*190)/18);
  const f={quality:q,direction,angle,speed,vx,vz,landingTime,ground,rollTime,rollRange:65+q*190,fence:{...PARK_FENCE}};
+ // Descending through glove height, or the apex for a low line drive.
+ f.catchReachAt=(vz+Math.sqrt(Math.max(0,vz*vz-2*g*(STANDING_CATCH_HEIGHT-3))))/g;
  const wallTime=ground?Infinity:(-Math.log(1-f.fence.distance*.14/vx)/.14);
  f.wallTime=Number.isFinite(wallTime)&&wallTime>0&&wallTime<landingTime?wallTime:null;
  f.homeRun=f.wallTime!==null&&3+vz*f.wallTime-.5*g*f.wallTime**2>f.fence.height;

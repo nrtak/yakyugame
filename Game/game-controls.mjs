@@ -12,18 +12,23 @@ export function gameControls(game,defense=game.defense){
  const actionEnabled=actionVisible&&!game.paused&&(batting?phase==='flight'&&game.swingAt===null:phase==='pitch-ready');
  const aimEnabled=actionVisible&&!game.paused&&game.swingAt===null&&(batting?['windup','flight'].includes(phase):phase==='pitch-ready');
  const guide=defensiveControlGuide(defense,typeof game.selectFielder==='function');
+ if(defense?.tagUpRunnerId&&!batting){
+  guide.heading=defense.call?'PLAY AT HOME':defense.throwFromId?'THROW HOME':'RUNNER TAGGING UP';
+  guide.hint=defense.call?'Play at the plate':defense.throwFromId?'Watch the tag at home':defense.canThrow?'Tap Home to throw':'Securing the catch';
+ }
+ const runnerDecision=defense?.sendHomeAvailable?'Send Home or hold at third':defense?.tagUpRunnerId?'Watch the play at home':null;
  return{
   paused:!!game.paused,
-  heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?'RUNNERS ADVANCING':guide.heading):review?'PLAY COMPLETE':batting?'BATTING':'PITCHING',
-  hint:field?(game.userBatting?'Your runners advance automatically':guide.hint):review?(game.match?.over?'Final score':game.event?.halfEnded?'Changing sides':'The pitcher is getting ready for the next pitch'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
+  heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?(defense?.sendHomeAvailable?'RUNNER ON THIRD':defense?.tagUpRunnerId?'PLAY AT HOME':'RUNNERS ADVANCING'):guide.heading):review?'PLAY COMPLETE':batting?'BATTING':'PITCHING',
+  hint:field?(game.userBatting?runnerDecision??'Your runners advance automatically':guide.hint):review?(game.match?.over?'Final score':game.event?.halfEnded?'Changing sides':'The pitcher is getting ready for the next pitch'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
   actionVisible,actionEnabled,actionLabel:batting?'SWING':'PITCH',
   actionDetail:batting?(game.swingAt!==null?'SWUNG':phase==='flight'?'TAP NOW':'GET READY'):phase==='pitch-ready'?'TAP TO THROW':phase==='windup'?'WINDUP':phase==='contact'?'IN PLAY':'IN FLIGHT',
   aimVisible:actionVisible,aimEnabled,pitchesVisible:!batting&&phase==='pitch-ready',throwsVisible:field&&!batting&&!!defense?.canThrow,
   moveVisible:field&&!batting&&!!defense?.moveEnabled,moveEnabled:field&&!batting&&!game.paused&&!!defense?.moveEnabled,
   fieldActionVisible:field&&!batting&&!!defense?.moveEnabled,fieldActionEnabled:field&&!batting&&!game.paused&&!!defense?.canFieldAction,fieldActionLabel:defense?.moveEnabled&&!defense?.canFieldAction?'RECOVER':defense?.fieldActionLabel??'DIVE',
-  tagVisible:field&&!batting&&!!(defense?.canTag||defense?.tagPending),tagEnabled:field&&!batting&&!game.paused&&!!defense?.canTag,tagLabel:defense?.tagPending?'READY TO TAG':'TAG RUNNER',
+  tagVisible:field&&!batting&&!defense?.tagUpRunnerId&&!!(defense?.canTag||defense?.tagPending),tagEnabled:field&&!batting&&!game.paused&&!!defense?.canTag,tagLabel:defense?.tagPending?'READY TO TAG':'TAG RUNNER',
   bases:['2B','3B','1B','HOME'].map(base=>{const option=defense?.throwOptions?.find(o=>o.base===base),enabled=field&&!batting&&!game.paused&&!!defense?.canThrow&&option?.available!==false;
-   return{base,label:base==='HOME'?'HOME':base.slice(0,1)+({1:'ST',2:'ND',3:'RD'}[base[0]]),enabled,recommended:enabled&&defense?.recommendation===base,
+   return{base,label:base==='HOME'?'HOME':base.slice(0,1)+({1:'ST',2:'ND',3:'RD'}[base[0]]),available:!defense?.tagUpRunnerId||base==='HOME',enabled:enabled&&(!defense?.tagUpRunnerId||base==='HOME'),recommended:enabled&&defense?.recommendation===base,
     detail:!defense?.canThrow?'Wait for ball':option?.available===false?'Already here':option?.force?(option.out?'Force out':'Runner ahead'):option?.tagRequired?'Tag needed':option?'No force':'Throw',
     ariaLabel:option?.available===false?'Ball already at '+BASE_NAMES[base]:'Throw to '+BASE_NAMES[base]+(enabled&&defense?.recommendation===base?', suggested target':'')+(option?.force?(option.out?', force out available':', runner ahead'):option?.tagRequired?', tag required':option?', no force':'')};
   })

@@ -33,6 +33,7 @@
     "derby-session.mjs",
     "reward-collection.mjs",
     "field-scaling.mjs",
+    "field-catch-data.mjs",
     "field-atlas.mjs",
     "plate-crew.mjs",
     "opposing-art.mjs",
