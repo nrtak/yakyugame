@@ -3,7 +3,7 @@ export function defensiveControlGuide(s,canSwitch=true){
  const selected=s?.players?.find(p=>p.id===s.activeFielderId),owner=s?.players?.find(p=>p.id===s.ballOwnerId);
  const ballStatus=s?.phase==='gather'?'FIELDING':s?.phase==='transfer'?'TRANSFERRING':'BALL SECURED';
  const heading=s?.moveEnabled&&selected?'YOU · '+selected.name+' · '+selected.position:owner?owner.name+' · '+ballStatus:'DEFENSE';
- const hint=s?.tagPending?'Tag ready · Wait for the runner':s?.canTag?'Tap TAG RUNNER to make the out':s?.canThrow?'Tap a base to throw · Gold is suggested':s?.moveEnabled?s?.canFieldAction===false?'Recovering · Movement returns shortly':!canSwitch?'Tap grass to move '+(selected?.name??'your fielder')+' · Chase ball to follow':s.trackingTarget?'Tap a teammate to switch · Tap grass to move':'Tap Chase ball or drag Move':s?.phase==='throw'?'Throw on the way · Receiver takes over':s?.phase==='gather'||s?.phase==='transfer'?'Securing the ball · Throw targets appear next':'Watch the ball · Players are covering the bases';
+ const hint=s?.tagPending?'Tag ready · Wait for the runner':s?.canTag?'Tap TAG RUNNER to make the out':s?.canThrow?'Tap a base to throw':s?.moveEnabled?s?.canFieldAction===false?'Recovering · Movement returns shortly':!canSwitch?'Tap grass to move '+(selected?.name??'your fielder')+' · Chase ball to follow':s.trackingTarget?'Tap a teammate to switch · Tap grass to move':'Tap Chase ball or drag Move':s?.phase==='throw'?'Throw on the way · Receiver takes over':s?.phase==='gather'||s?.phase==='transfer'?'Securing the ball':'Watch the ball · Players are covering the bases';
  return{heading,hint};
 }
 export function gameControls(game,defense=game.defense){

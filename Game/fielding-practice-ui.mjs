@@ -8,7 +8,8 @@ export function createFieldingPracticeUI({renderer,defenseControls,overlay,showM
  for(const t of TEAMS){const o=document.createElement('option');o.value=t.id;o.textContent=t.name;$('fielding-team').append(o);}
  function stop(){epoch++;session=null;signature='';summaryShown=false;$('fielding-start').disabled=false;}
  async function start(){const token=++epoch,teamId=$('fielding-team').value;$('fielding-start').disabled=true;$('fielding-error').textContent='';
-  try{await renderer.ready;await renderer.prepareDefense(teamId,{runnerIds:TEAMS.find(t=>t.id!==teamId).players.slice(0,2).map(p=>p.id)});if(token!==epoch)return;
+  try{await renderer.ready;if(token!==epoch)return;
+   await Promise.all([renderer.prepareVenue(teamId),renderer.prepareDefense(teamId,{runnerIds:TEAMS.find(t=>t.id!==teamId).players.slice(0,2).map(p=>p.id)})]);if(token!==epoch)return;
    onStart();session=new FieldingPractice({teamId,manualFielding:true});session.start();session.paused=document.hidden;signature='';summaryShown=false;update();
   }catch{if(token===epoch)$('fielding-error').textContent='The field images could not load. Tap Start to try again.';}
   finally{if(token===epoch)$('fielding-start').disabled=false;}
@@ -21,10 +22,24 @@ export function createFieldingPracticeUI({renderer,defenseControls,overlay,showM
   $('pause').hidden=summary;$('pause').disabled=summary;$('phase-label').hidden=summary;$('phase-label').textContent=s.moveEnabled?controls.heading:'FIELDING PRACTICE';$('replay-tips').hidden=true;
   for(const id of['action','pad','pitches','control-hint'])$(id).hidden=true;
   defenseControls.render(controls,s,{active:!summary&&p.phase==='field'});$('move-pad').hidden=!controls.moveVisible;$('move-pad').setAttribute('aria-disabled',String(!controls.moveEnabled));
-  $('possession').hidden=summary;$('possession').textContent=feedback.possession;$('play-call').hidden=summary||!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
-  $('message').hidden=summary;$('message').textContent=p.phase==='review'?p.results.at(-1).detail:s.moveEnabled?controls.hint:s.tagPending?'Ready to tag · Waiting for the runner':s.canTag?'Tap Tag Runner · An out needs a tag':s.canThrow?'Ball secured · Tap a base to throw':s.phase==='throw'?'Throw to '+({'1B':'first base','2B':'second base','3B':'third base',HOME:'home plate'}[s.target]??'the receiver'):s.phase==='caught'?'Caught · Batter out':p.drill.hint;
+  $('possession').hidden=true;$('play-call').hidden=summary||!feedback.call||s.canThrow||s.canTag||s.tagPending;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
+  $('message').hidden=summary||p.phase==='field'&&!$('play-call').hidden;$('message').textContent=p.phase==='review'?p.results.at(-1).detail:s.moveEnabled?controls.hint:s.tagPending?'Ready to tag · Waiting for the runner':s.canTag?'Tap Tag Runner · An out needs a tag':s.canThrow?'Ball secured · Tap a base to throw':s.phase==='throw'?'Throw to '+({'1B':'first base','2B':'second base','3B':'third base',HOME:'home plate'}[s.target]??'the receiver'):s.phase==='caught'?'Caught · Batter out':p.drill.hint;
   $('next').hidden=p.phase!=='review';$('next').disabled=p.paused;$('next').textContent=p.index===FIELDING_DRILLS.length-1?'See Practice Results →':'Next Drill →';
-  if(summary){if(!summaryShown){$('fielding-score').textContent=p.summary.drills+' drills complete · '+p.summary.outs+' outs · '+p.summary.throws+' throws';$('fielding-drill-results').replaceChildren(...p.results.map(r=>{const li=document.createElement('li');li.textContent=r.title+' · '+r.outs+' out'+(r.outs===1?'':'s')+' · '+(r.throws.length?r.throws.join(' → '):'No throw');return li;}));summaryShown=true;}overlay('fielding-results');}
+  if(summary){
+   if(!summaryShown){
+    const totals=p.summary;
+    const count=(n,word)=>n+' '+word+(n===1?'':'s');
+    $('fielding-score').textContent=[count(totals.drills,'drill'),count(totals.outs,'out'),count(totals.throws,'throw')].join(' · ');
+    $('fielding-drill-results').replaceChildren(...p.results.map(r=>{
+     const row=document.createElement('li'),name=document.createElement('strong'),outs=document.createElement('b'),route=document.createElement('small');
+     name.textContent=r.title;outs.textContent=count(r.outs,'out');
+     route.textContent=r.throws.length?'Threw to '+r.throws.join(' → '):'No throw';
+     row.append(name,outs,route);return row;
+    }));
+    summaryShown=true;
+   }
+   overlay('fielding-results');
+  }
   else overlay(p.paused?'paused':null);
  }
  $('open-fielding').addEventListener('click',()=>{$('fielding-error').textContent='';showMenu('fielding-menu');});$('fielding-back').addEventListener('click',()=>{stop();showMenu('home');});$('fielding-start').addEventListener('click',start);$('fielding-again').addEventListener('click',()=>{stop();start();});$('fielding-home').addEventListener('click',home);

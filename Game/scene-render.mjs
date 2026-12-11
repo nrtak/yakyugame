@@ -1,4 +1,4 @@
-import {battedBallAt,groundImpactAge} from './batted-ball.mjs';
+import {battedBallAt,groundImpactAge,PARK_FENCE} from './batted-ball.mjs';
 import {swingFrame,pitcherFrame} from './scene-engine.mjs';
 import {PRACTICE_CAPTAINS} from './batting-practice.mjs';
 import {playerById,TEAMS} from './rosters.mjs';
@@ -242,6 +242,16 @@ function defensiveCameraFocus(s,ballPoint){
 }
 // Keep the live ball, fielding action, receiver and runners in a raised overview.
 export const FIELD_PLAY_HEIGHT=760;
+// World-space scenery uses the same projection and fence distance as the ball.
+function parkArc(distance){
+ const points=[];
+ for(let degrees=-80;degrees<=80;degrees+=2.5){
+  const angle=degrees*Math.PI/180;
+  points.push(fieldProject({x:distance*Math.sin(angle),y:distance*Math.cos(angle)}));
+ }
+ return points;
+}
+const outfieldWall=parkArc(PARK_FENCE.distance),warningTrack=parkArc(PARK_FENCE.distance-13);
 // Display-only figures. Only an actual play pose can own or release the ball.
 function fieldIdentityPose(p,rear=false){
  const views=FIELD_STANDBY_CAST[p.id];
@@ -384,21 +394,24 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
   c.save();
   if(mapCanvas){c.clearRect(0,0,mapCanvas.width,mapCanvas.height);c.scale(mapCanvas.width/108,mapCanvas.height/81);}
   else{c.translate(coversBall?1584-108*unit:16,245);c.scale(unit,unit);}
-  c.fillStyle='#102e38ec';c.beginPath();c.roundRect(0,0,108,81,9);c.fill();
+  const smallFieldMap=ballOnScreen&&mapCanvas&&mapCanvas.clientWidth>0&&mapCanvas.clientWidth<82;
+  c.fillStyle=smallFieldMap?'#dcebe4':'#102e38ec';c.beginPath();c.roundRect(0,0,108,81,9);c.fill();
   const mapScale=Math.min(.208,48/Math.max(1,...players.map(p=>Math.abs(p.point.x))),63/Math.max(1,...players.map(p=>p.point.y)));
   const point=p=>[54+p.x*mapScale,70-p.y*mapScale];
   const bases=['HOME','1B','2B','3B'].map(base=>point(BASE_POINTS[base]));
-  c.strokeStyle='#a6d9bf';c.lineWidth=1;
+  c.strokeStyle=smallFieldMap?'#6c9789':'#a6d9bf';c.lineWidth=smallFieldMap?2:1;
   c.beginPath();bases.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();
   c.strokeStyle='#7db390';c.beginPath();c.moveTo(54,70);c.lineTo(8,24);c.quadraticCurveTo(54,-10,100,24);c.closePath();c.stroke();
   // Keep the selected fielder legible when a backup reaches the same ground.
   const drawDot=p=>{
    const [x,y]=point(p.point),selected=p.id===activeId;
-   c.beginPath();c.ellipse(x,y,selected?5:3.4,selected?5:3.4,0,0,2*Math.PI);c.fillStyle=selected?'#ffe274':'#ecf5f1';c.fill();
+   const radius=selected?(smallFieldMap?7:5):3.4;
+   c.beginPath();c.ellipse(x,y,radius,radius,0,0,2*Math.PI);c.fillStyle=smallFieldMap?(selected?'#ffd059':'#275548'):(selected?'#ffe274':'#ecf5f1');c.fill();
    c.strokeStyle='#18394a';c.lineWidth=1;c.stroke();
   };
   for(const p of players)if(p.id!==activeId)drawDot(p);
   const active=players.find(p=>p.id===activeId);if(active)drawDot(active);
+  if(smallFieldMap){c.restore();return;}
   const dots=players.map(p=>point(p.point)),labels=[];
   c.font='bold 8px system-ui';c.textAlign='center';c.textBaseline='middle';
   for(const p of active?[active,...players.filter(other=>other!==active)]:players){
@@ -419,11 +432,71 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
   sprite(img,p.rect.map(v=>v*k),p.anchor.map(v=>v*k),p.world,p.scale/k);
  }
  function ball(x,y,r){oval(x+2,y+4,r,r,'#14324542');oval(x,y,r,r,'#fffdf2');c.save();c.translate(x,y);c.strokeStyle='#df625d';c.lineWidth=Math.max(1,r*.12);for(const side of [-1,1]){c.beginPath();c.arc(side*r*.8,0,r*.7,side<0?-.9:2.2,side<0?.9:4.1);c.stroke();}c.restore();}
+ function paintFieldPark(view){
+  const turf=art.fieldPark,left=view.x,right=left+view.width,top=view.y,bottom=top+view.height;
+  // Continue a clean patch of the park's own grass into foul territory.
+  // Draw only tiles outside the original painting; the diamond stays registered.
+  const tile=192,k=turf.naturalWidth/1536;
+  for(let y=Math.floor(top/tile)*tile;y<bottom;y+=tile){
+   for(let x=Math.floor(left/tile)*tile;x<right;x+=tile){
+    if(x>=0&&x+tile<=1536&&y>=0&&y+tile<=1024)continue;
+    c.drawImage(turf,576*k,12*k,192*k,192*k,x,y,tile,tile);
+   }
+  }
+  // The painted foul lines end at the image edges. Extend each line to
+  // its pole under the original painting so the joins and bases stay exact.
+  const poleDistance=PARK_FENCE.distance/Math.sqrt(2);
+  for(const side of [-1,1]){
+   const pole=fieldProject({x:side*poleDistance,y:poleDistance});
+   c.beginPath();c.moveTo(768,870);c.lineTo(pole.x,pole.y);
+   c.strokeStyle='#c68a54';c.lineWidth=17;c.stroke();
+   c.strokeStyle='#fff8df';c.lineWidth=3;c.stroke();
+  }
+  c.drawImage(turf,0,0,1536,1024);
+  const arcPath=(arc,reverse=false)=>{
+   for(let i=0;i<arc.length;i++){const p=arc[reverse?arc.length-1-i:i];c.lineTo(p.x,p.y);}
+  };
+  c.beginPath();c.moveTo(warningTrack[0].x,warningTrack[0].y);arcPath(warningTrack);arcPath(outfieldWall,true);
+  c.closePath();c.fillStyle='#ba8250';c.fill();
+  // Fit each part of the stadium panorama to the fence below it, including
+  // the corners at the foul lines. The image stays fixed in field coordinates.
+  const scenery=art[currentVenue]??art.park;
+  if(scenery){
+   const imageX=index=>{
+    const u=.5+(-80+index*2.5)/90;
+    return (u<0?-u:u>1?2-u:u)*scenery.naturalWidth;
+   };
+   const stripHeight=420;
+   for(let i=1;i<outfieldWall.length;i++){
+    const a=outfieldWall[i-1],b=outfieldWall[i],w=b.x-a.x;
+    if(b.x<left||a.x>right||Math.max(a.y,b.y)<top)continue;
+    const from=imageX(i-1),to=imageX(i),sourceX=Math.min(from,to),sourceWidth=Math.abs(to-from);
+    c.save();c.transform(1,(b.y-a.y)/w,0,1,a.x,a.y);
+    if(from>to){c.translate(w,0);c.scale(-1,1);}
+    c.drawImage(scenery,sourceX,0,sourceWidth,scenery.naturalHeight*.45,-.35,-stripHeight,w+.7,stripHeight);
+    if(top<Math.max(a.y,b.y)-stripHeight){
+     const extra=Math.max(a.y,b.y)-stripHeight-top+1;
+     c.drawImage(scenery,sourceX,0,sourceWidth,1,-.35,-stripHeight-extra,w+.7,extra+.5);
+    }
+    c.restore();
+   }
+  }
+  c.beginPath();c.moveTo(outfieldWall[0].x,outfieldWall[0].y);arcPath(outfieldWall);
+  for(let i=outfieldWall.length-1;i>=0;i--){const p=outfieldWall[i];c.lineTo(p.x,p.y-12);}
+  c.closePath();c.fillStyle='#21565a';c.fill();
+  c.beginPath();outfieldWall.forEach((p,i)=>c[i?'lineTo':'moveTo'](p.x,p.y-12));
+  c.strokeStyle='#f2c85a';c.lineWidth=2.5;c.stroke();
+  for(const side of [-1,1]){
+   const pole=fieldProject({x:side*poleDistance,y:poleDistance});
+   c.beginPath();c.moveTo(pole.x,pole.y);c.lineTo(pole.x,pole.y-64);
+   c.strokeStyle='#ffd359';c.lineWidth=3;c.stroke();
+  }
+ }
  function fieldView(s){
   if(!art.fieldPark||!art.fielder||!art.fieldThrow||!art.flyFielder){prepareDefense('navy-stars').catch(()=>{});return;}
   const f=fieldPlay(s),v=f.camera,scale=1600/v.width;
   c.save();c.scale(scale,scale);c.translate(-v.x,-v.y);
-  c.drawImage(art.fieldPark,0,0,1536,1024);
+  paintFieldPark(v);
   const pose=f.gathering?2:Math.floor(f.t*7)%2;
   const poses=[{rect:[0,0,510,1024],anchor:[240,900]},{rect:[512,0,510,1024],anchor:[770,900]},{rect:[1024,0,512,1024],anchor:[1275,800]}];
   const p=poses[pose],k=art.fielder.naturalWidth/1536;
@@ -487,11 +560,10 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
   const width=height*ratio;
   const x=width<tracked.width?b.x-(b.x-tracked.x)*width/tracked.width:tracked.x-(width-tracked.width)/2;
   const y=tracked.y-(height-tracked.height)/2;
-  const camera={x:width>tracked.width&&width<=1536?clamp(x,0,1536-width):x,
-   y:height>tracked.height&&height<=1024?clamp(y,0,1024-height):y,width,height};
+  const camera={x,y,width,height};
   const scale=1600/width,verticalScale=viewHeight/height;
   lastFieldCamera={...camera,clock:s.clock,viewHeight,surfaceHeight:960/verticalScale};
-  c.clearRect(0,0,1600,960);c.fillStyle='#122f43';c.fillRect(0,0,1600,960);c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.fillStyle='#8bb75a';c.fillRect(0,0,1600,viewHeight);c.scale(scale,verticalScale);c.translate(-camera.x,-camera.y);c.drawImage(art.fieldPark,0,0,1536,1024);
+  c.clearRect(0,0,1600,960);c.fillStyle='#122f43';c.fillRect(0,0,1600,960);c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.scale(scale,verticalScale);c.translate(-camera.x,-camera.y);paintFieldPark(camera);
   // Keep guides readable in CSS pixels on a phone instead of shrinking them
   // with the 1600px drawing surface or the pulled-back field camera.
   const guideUnit=1600/Math.max(320,Math.min(1600,canvas.clientWidth||1600))/scale;

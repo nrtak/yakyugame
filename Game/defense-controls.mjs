@@ -69,7 +69,8 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
  const $=id=>document.getElementById(id);let expanded=false,lastOwner=null,last=null,lastCamera=null;
  const layer=document.createElement('div');layer.id='field-targets';layer.hidden=true;layer.setAttribute('role','group');layer.setAttribute('aria-label','Tap a base to throw');
  for(const button of $('throws').querySelectorAll('[data-base]')){const target=button.cloneNode(true);target.classList.add('field-target');layer.append(target);}
- const dock=$('live-actions');(dock??$('game')).append(layer);
+ const dock=$('live-actions'),frame=$('field')?.parentElement;
+ (dock&&frame?frame:dock??$('game')).append(layer);
  const chase=document.createElement('button');chase.id='field-chase';chase.type='button';chase.hidden=true;
  chase.setAttribute('aria-label','Run to the ball target');chase.addEventListener('click',onTrack);(dock??$('game')).append(chase);
  function position(camera,liveState=last?.[1]){
@@ -80,7 +81,7 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
    if(chase.textContent!==label)chase.textContent=label;
    chase.setAttribute('aria-pressed',String(!!liveState.trackingTarget&&!liveState.moveTarget));
   }
-  const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!camera;
+  const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!(dock||camera);
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);
   if(markers&&dock){
    $('throws').hidden=true;$('defense-more').hidden=true;
@@ -113,7 +114,9 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   $('defense-rail').dataset.expanded=String(expanded);
   for(const b of document.querySelectorAll('[data-base]')){const target=controls.bases.find(t=>t.base===b.dataset.base),field=b.classList.contains('field-target');b.hidden=field?!controls.throwsVisible:!expanded&&!target.recommended;b.disabled=!target.enabled;b.classList.toggle('recommended',target.recommended);b.setAttribute('aria-label',target.ariaLabel);
    if(target.available===false)b.hidden=true;
-   const title=document.createElement('b'),hint=document.createElement('small');title.textContent=field?target.label:'Throw to '+names[target.base];hint.textContent=target.recommended?'Suggested':target.detail==='Tag needed'?'Tag needed':field?'Throw here':target.detail==='Force out'?'Beat the runner':target.detail==='Runner ahead'?'Runner ahead':'Return the ball';b.replaceChildren(title,hint);
+   const title=document.createElement('b'),hint=document.createElement('small');
+   title.textContent=field&&dock&&target.base!=='HOME'?target.base[0]:field?target.label:'Throw to '+names[target.base];
+   hint.textContent=target.recommended?'Suggested':target.detail==='Tag needed'?'Tag needed':field?'Throw here':target.detail==='Force out'?'Beat the runner':target.detail==='Runner ahead'?'Runner ahead':'Return the ball';b.replaceChildren(title,hint);
   }
   position(lastCamera);
  }
