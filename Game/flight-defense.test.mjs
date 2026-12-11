@@ -1,9 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createBattedBall,battedBallAt,planInterception} from './batted-ball.mjs';
+import {createBattedBall,battedBallAt,groundImpactAge,planInterception} from './batted-ball.mjs';
 import {FlightDefense} from './flight-defense.mjs';import {createMatch,applyOutcome,TEAMS} from './match-engine.mjs';
 import {gameControls} from './game-controls.mjs';
 import {defenseFeedback} from './game-help.mjs';
-import {liveBallPoint} from './live-field-art.mjs';
+import {battedHeightScale,liveBallPoint,liveFieldPose} from './live-field-art.mjs';
+import {createDefensiveCameraTracker} from './scene-render.mjs';
 import {fieldProject} from './field-camera.mjs';
 import {liveRunnerPose} from './running-art.mjs';
 const batter=TEAMS[0].players[0];
@@ -75,7 +76,7 @@ test('a home run follows the free ball past the fence through the final call',()
    const s=p.state,ground=fieldProject(s.ball);
    assert.equal(s.ballOwnerId,null);assert.equal(s.possession,'free');
    assert.deepEqual(s.ball,battedBallAt(p.flight,p.clock));
-   assert.deepEqual(liveBallPoint(s,new Map()),{x:ground.x,y:ground.y-s.ball.z*1.2});
+   assert.deepEqual(liveBallPoint(s,new Map()),{x:ground.x,y:ground.y-s.ball.z*battedHeightScale(p.flight)});
    assert.equal(s.canTag,false);assert.equal(s.canThrow,false);
    assert.equal(defenseFeedback(s).possession,p.clock>=wall?'Over the fence':'Ball in play');
   }
@@ -120,4 +121,54 @@ test('a caught third out ends the half without awarding runs; home runs score al
 test('a low line drive can fall safely and still resolve through manual defensive throws',()=>{
  let found;for(const direction of [-.7,-.4,0,.4,.7])for(const quality of [.4,.6,.8]){const p=new FlightDefense(options({quality,launchAngle:16,direction}));if(!p.plan.airCatch&&!p.plan.homeRun)found=p;}
  assert.ok(found);while(!found.finished){if(found.canThrow)found.throwTo(found.recommendation);found.step(.02);}assert.equal(found.resolution.kind,'defensiveplay');assert.ok(found.state.ballOwnerId);
+});
+
+test('a grounder leaves the bat, contacts the turf, skips lower each time and rolls',()=>{
+ const flight=createBattedBall({quality:.6,launchAngle:-5},batter);
+ assert.equal(battedBallAt(flight,0).z,3);
+ for(const time of [.18,.52,.76,.92]){
+  assert.equal(battedBallAt(flight,time).z,0);
+  assert.equal(groundImpactAge(time),0);
+ }
+ const heights=[.35,.64,.84,1.1].map(t=>battedBallAt(flight,t).z);
+ assert.ok(heights.every((h,i)=>!i||h<heights[i-1]));
+});
+test('a fly has a visible apex above the landing spot and a liner tracks close to its ground path',()=>{
+ for(const direction of [-.45,0,.45]){
+  for(const angle of [14,42]){
+   const flight=createBattedBall({quality:.5,launchAngle:angle,direction},batter);
+   const time=flight.vz/32.174,ball=battedBallAt(flight,time);
+   const point=liveBallPoint({ball,battedFlight:flight,possession:'free'},new Map());
+   const shadow=fieldProject(ball),landing=fieldProject(battedBallAt(flight,flight.landingTime));
+   assert.equal(point.x,shadow.x);
+   if(angle===42)assert.ok(point.y<landing.y-100);
+   else assert.ok(shadow.y-point.y<25);
+  }
+ }
+});
+
+test('a tracked liner travels straight from the bat into the glove in both camera settings',()=>{
+ for(const reducedMotion of [false,true]){
+  const play=new FlightDefense({teamId:'navy-stars',batterId:'coral-club-emma',runnerTime:4.5,
+   contact:{quality:.54,launchAngle:15,direction:.15}}).enableManualFielding();
+  play.trackFieldingTarget();
+  const tracker=createDefensiveCameraTracker(),points=[];
+  let lastScreenY=Infinity;
+  while(play.clock<play.flight.landingTime){
+   const state={...play.state,followAction:true,throwTargets:true,reducedMotion};
+   const actor=state.players.find(p=>p.id===state.fielderId);
+   const ball=liveBallPoint(state,new Map([[actor.id,liveFieldPose(state,actor)]]));
+   if(state.possession!=='free'){
+    assert.equal(state.airCatch,true);
+    assert.ok(Math.hypot(ball.x-points.at(-1).x,ball.y-points.at(-1).y)<5,'ball enters glove continuously');
+    break;
+   }
+   const camera=tracker.sample(state,ball),screenY=(ball.y-camera.y)/camera.height;
+   assert.ok(screenY<=lastScreenY+1e-6,'camera cannot reverse the airborne liner on screen');
+   lastScreenY=screenY;points.push(ball);play.step(1/60);
+  }
+  assert.ok(play.state.airCatch);assert.ok(points.length>60);
+  const first=points[0],last=points.at(-1),dx=last.x-first.x,dy=last.y-first.y;
+  for(const p of points)assert.ok(Math.abs(dx*(p.y-first.y)-dy*(p.x-first.x))/Math.hypot(dx,dy)<.01);
+ }
 });

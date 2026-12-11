@@ -42,7 +42,7 @@ test('out review retains the completed batter and camera until the player contin
  }assert.equal(g.viewingBatting,false);assert.equal(g.renderPitcher.throws,'L');
 });
 test('fair contact shows the follow-through before the field camera takes over',()=>{
- const g=new DeviceGame();g.start();reach(g,'flight');g.setAim(g.pitch.x,g.pitch.y);while(g.elapsed<g.pitch.duration-SWING_LEAD-.005)g.step(.005);g.swing();reach(g,'contact');assert.equal(swingFrame(g.sceneState()),2);g.step(.05);g.step(.05);g.step(.02);assert.equal(g.phase,'contact');assert.equal(swingFrame(g.sceneState()),3);g.step(.03);assert.equal(usesFieldView(g.sceneState()),false);reach(g,'field');
+ const g=new DeviceGame();g.start();reach(g,'flight');g.setAim(g.pitch.x,g.pitch.y);while(g.elapsed<g.pitch.duration-SWING_LEAD-.005)g.step(.005);g.swing();reach(g,'contact');assert.equal(swingFrame(g.sceneState()),2);g.step(.05);g.step(.05);g.step(.02);assert.equal(g.phase,'contact');assert.equal(swingFrame(g.sceneState()),3);g.step(.03);assert.equal(usesFieldView(g.sceneState()),false);const play=g.inning.pending,atContact=g.sceneState().battedPoint;reach(g,'field');assert.equal(g.inning.pending,play);assert.ok(g.defense.ball.y>atContact.y);
 });
 
 test('CPU fair contact holds the plate-arrival instant rather than jumping from an overshot pitch',()=>{

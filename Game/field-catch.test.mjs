@@ -16,7 +16,7 @@ test('both rosters keep the same feet and glove through every illustrated catch 
    catchAt:2,catchReachAt:2,landingAt:2.14,fieldingTarget:actor.point,moveEnabled:true};
   let foot;
   for(let i=0;i<16;i++){
-   const held=i>=6,clock=held?2+(i-6)/16:2+(i-6)/18;
+   const held=i>=6,clock=held?2+(i-6)/16:2+(i-6)/12;
    const s={...state,clock,moveEnabled:!held,airCatch:held,phase:held?'caught':'airborne',
     ballOwnerId:held?actor.id:null,possession:held?'fielding-glove':'free'};
    const p=liveFieldPose(s,actor);

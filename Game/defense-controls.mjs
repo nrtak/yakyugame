@@ -29,15 +29,16 @@ export function layoutFieldTargets(targets,{width,height,blocked=[]}){
  rows.sort((a,b)=>a.reduce((n,r,i)=>n+Math.hypot(r.x+size/2-ordered[i].x,r.y+size+8-ordered[i].y),0)-b.reduce((n,r,i)=>n+Math.hypot(r.x+size/2-ordered[i].x,r.y+size+8-ordered[i].y),0));
  return rows[0]??[]; // A genuinely constrained layout uses the accessible rail.
 }
+function surfaceHeight(camera){return camera.surfaceHeight??camera.width*960/1600;}
 export function fieldTargetPosition(base,camera){
  const p=BASE_POINTS[base];if(!p||!camera||!Number.isFinite(camera.width)||camera.width<=0)return null;
- const q=fieldProject(p);return{x:(q.x-camera.x)/camera.width,y:(q.y-camera.y)/camera.width*1600/960};
+ const q=fieldProject(p);return{x:(q.x-camera.x)/camera.width,y:(q.y-camera.y)/surfaceHeight(camera)};
 }
 // Use the same projected ground point and camera crop as the live field.
 export function fieldPointAtTouch(camera,rect,clientX,clientY){
  const x=(clientX-rect.left)/rect.width,y=(clientY-rect.top)/rect.height;
  if(x<0||x>1||y<0||y>(camera.viewHeight??960)/960)return null;
- const sx=camera.x+x*camera.width,sy=camera.y+y*camera.width*960/1600;
+ const sx=camera.x+x*camera.width,sy=camera.y+y*surfaceHeight(camera);
  const divisor=1.447+.008982*sy;
  if(divisor<=0)return null;
  const depth=(870-sy)/divisor,lateral=(sx-768)*(1+.008982*depth)/11.608;
@@ -50,8 +51,8 @@ export function fieldPlayerAtTouch(players,camera,rect,clientX,clientY){
  for(const player of players){
   const p=fieldProject(player.point);
   const footX=(p.x-camera.x)*rect.width/camera.width;
-  const footY=(p.y-camera.y)*1600/960*rect.height/camera.width;
-  const height=Math.max(24,84*1600/960*rect.height/camera.width);
+  const footY=(p.y-camera.y)*rect.height/surfaceHeight(camera);
+  const height=Math.max(24,84*rect.height/surfaceHeight(camera));
   const dx=Math.abs(x-footX),dy=Math.abs(y-(footY-height*.45));
   if(dx>Math.max(22,height*.29)||dy>Math.max(22,height*.61))continue;
   const score=dx*dx+dy*dy*.5;
@@ -68,9 +69,9 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
  const $=id=>document.getElementById(id);let expanded=false,lastOwner=null,last=null,lastCamera=null;
  const layer=document.createElement('div');layer.id='field-targets';layer.hidden=true;layer.setAttribute('role','group');layer.setAttribute('aria-label','Tap a base to throw');
  for(const button of $('throws').querySelectorAll('[data-base]')){const target=button.cloneNode(true);target.classList.add('field-target');layer.append(target);}
- $('game').append(layer);
+ const dock=$('live-actions');(dock??$('game')).append(layer);
  const chase=document.createElement('button');chase.id='field-chase';chase.type='button';chase.hidden=true;
- chase.setAttribute('aria-label','Run to the ball target');chase.addEventListener('click',onTrack);$('game').append(chase);
+ chase.setAttribute('aria-label','Run to the ball target');chase.addEventListener('click',onTrack);(dock??$('game')).append(chase);
  function position(camera,liveState=last?.[1]){
   lastCamera=camera;const [controls,state,options]=last??[],active=options?.active;
   chase.hidden=!(active&&controls.moveEnabled&&liveState?.moveEnabled&&liveState.fieldingTarget&&camera);
@@ -81,7 +82,9 @@ export function createDefenseControls({document,onChange=()=>{},onTrack=()=>{}})
   }
   const markers=!!active&&controls.throwsVisible&&!controls.paused&&!!camera;
   layer.hidden=!markers;$('defense-rail').dataset.fieldTargets=String(markers);
-  if(markers){
+  if(markers&&dock){
+   $('throws').hidden=true;$('defense-more').hidden=true;
+  }else if(markers){
    $('throws').hidden=true;$('defense-more').hidden=true;
    const bounds=$('game').getBoundingClientRect(),buttons=[...layer.querySelectorAll('[data-base]')].filter(b=>controls.bases.find(t=>t.base===b.dataset.base)?.available!==false);
    const blocked=['hud','pause','phase-label','message','control-hint','possession','play-call','tag-runner'].flatMap(id=>{const el=$(id);if(!el||el.hidden)return[];const r=el.getBoundingClientRect();return r.width&&r.height?[{x:r.left-bounds.left,y:r.top-bounds.top,width:r.width,height:r.height}]:[];});

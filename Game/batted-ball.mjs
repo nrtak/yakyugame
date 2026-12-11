@@ -19,9 +19,26 @@ export function createBattedBall(contact,batter){
  f.stopTime=ground?rollTime:f.wallTime!==null?f.wallTime+1.5:landingTime+f.bounceSpeed/19;
  return f;
 }
+// Contact to turf first, followed by three progressively shorter skips.
+const groundImpacts=[.18,.52,.76,.92];
+export function groundImpactAge(time){
+ let last=-Infinity;
+ for(const impact of groundImpacts)if(time>=impact)last=impact;
+ return time-last;
+}
+function groundHeight(time){
+ if(time<groundImpacts[0])return 3*(1-(time/.18)**2);
+ for(let i=1;i<groundImpacts.length;i++){
+  if(time<groundImpacts[i]){
+   const q=(time-groundImpacts[i-1])/(groundImpacts[i]-groundImpacts[i-1]);
+   return 4*q*(1-q)*[1.3,.65,.25][i-1];
+  }
+ }
+ return 0;
+}
 export function battedBallAt(f,time){
  const t=Math.max(0,time);let distance,z;
- if(f.ground){const q=clamp(t/f.rollTime,0,1);distance=f.rollRange*(2*q-q*q);z=Math.abs(Math.sin(q*Math.PI*5))*.65*(1-q);}
+ if(f.ground){const q=clamp(t/f.rollTime,0,1);distance=f.rollRange*(2*q-q*q);z=groundHeight(t);}
  else{const air=Math.min(t,f.landingTime,f.homeRun?Infinity:f.wallTime??Infinity);distance=f.vx/.14*(1-Math.exp(-.14*air));z=Math.max(0,3+f.vz*air-.5*32.174*air**2);
   if(!f.homeRun&&f.wallTime!==null&&t>=f.wallTime){distance=f.fence.distance-Math.min(12,(t-f.wallTime)*8);z=Math.max(0,z-(t-f.wallTime)*12);}
   else if(t>f.landingTime){

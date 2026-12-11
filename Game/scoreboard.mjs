@@ -24,7 +24,7 @@ export function renderMatchCount(element,game){
 export function renderLineScore(element,match){
  const document=element.ownerDocument,table=document.createElement('table'),caption=document.createElement('caption'),head=document.createElement('thead'),header=document.createElement('tr'),body=document.createElement('tbody');
  caption.textContent='Final score by inning';table.append(caption);
- for(const title of ['Team',...Array.from({length:match.innings},(_,i)=>String(i+1)),'R','H']){const th=document.createElement('th');th.scope='col';th.textContent=title;header.append(th);}
+ for(const title of ['Team',...Array.from({length:match.innings},(_,i)=>String(i+1)),'Runs','Hits']){const th=document.createElement('th');th.scope='col';th.textContent=title;header.append(th);}
  head.append(header);table.append(head);
  for(const row of lineScoreRows(match)){const tr=document.createElement('tr'),name=document.createElement('th');name.scope='row';name.textContent=row.short;name.title=row.team;tr.append(name);
   for(const value of [...row.innings,row.runs,row.hits]){const td=document.createElement('td');td.textContent=value===null?'—':String(value);if(value===null){td.setAttribute('aria-label','Not played');td.title='Not played';}tr.append(td);}body.append(tr);

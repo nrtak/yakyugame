@@ -1,3 +1,4 @@
+import {battedBallAt,groundImpactAge} from './batted-ball.mjs';
 import {swingFrame,pitcherFrame} from './scene-engine.mjs';
 import {PRACTICE_CAPTAINS} from './batting-practice.mjs';
 import {playerById,TEAMS} from './rosters.mjs';
@@ -11,7 +12,7 @@ import {RUNNING_ASSETS,liveRunnerPose,runningArtKeysForDefense,runningArtKeysFor
 import {DEFENSIVE_PITCH_ASSETS,DEFENSIVE_PITCH_CAST,defensivePitcherPose,defensivePitcherFrame,defensivePitcherIdle,defensivePitcherPoint,defensiveRelease,NATIVE_PITCH_ASSETS,pitchFollowThroughTime,PITCH_FINISH_SECONDS} from './pitching-art.mjs';
 import {DEFENSE_BATTING_ASSETS,defenseBatterPose,defenseBatterKeys,defensiveBatterFrame,pitchingViewSwingFit} from './defense-batting-art.mjs';
 import {usesFieldView,fieldPlay} from './field-camera.mjs';
-import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,poseGround,fieldPoseDefinition} from './live-field-art.mjs';
+import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,lineDrivePoint,battedHeightScale,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,poseGround,fieldPoseDefinition} from './live-field-art.mjs';
 import {FIELD_MOTION_ASSETS,fieldMotionArtKeys,fieldMotionFrameDefinitions} from './field-motion.mjs';
 import {FIELD_CONTROL_ASSETS,fieldControlArtKeys,fieldControlFrameDefinitions} from './field-control-art.mjs';
 import {FIELD_THROW_ASSETS,fieldThrowArtKeys,fieldThrowFrameDefinitions} from './field-throw-art.mjs';
@@ -292,7 +293,27 @@ export function createDefensiveCameraTracker(){
  let previous=null;
  const reset=()=>{previous=null;};
  function sample(s,ballPoint){
-  const focus=defensiveCameraFocus(s,ballPoint),target=cameraForFocus(focus,s),aspect=(s.controlRail?FIELD_PLAY_HEIGHT:960)/1600,key=s.teamId+':'+s.fielderId+':'+aspect+':'+Boolean(s.followAction||s.throwTargets);
+  const aspect=(s.controlRail?FIELD_PLAY_HEIGHT:960)/1600,key=s.teamId+':'+s.fielderId+':'+aspect+':'+Boolean(s.followAction||s.throwTargets);
+  const flight=s.battedFlight;
+  if((s.followAction||s.throwTargets)&&s.flightType==='Line drive'&&s.phase==='airborne'&&s.possession==='free'&&flight&&flight.wallTime==null){
+   // Track the liner along a single screen heading. Reframing around the
+   // approaching fielder mid-flight can make a straight hit appear to skip.
+   const arrival=flight.landingTime-((flight.landingTime-(s.driveMeet?.time??flight.landingTime))*(s.driveMeet?.weight??1));
+   const q=clamp(s.clock/Math.max(.001,arrival),0,1);
+   let camera;
+   if(s.reducedMotion){
+    const contact=lineDrivePoint(s,0,battedBallAt(flight,0));
+    const destination=fieldProject(battedBallAt(flight,flight.landingTime));
+    const width=Math.max(680,Math.abs(destination.x-contact.x)+200,(Math.abs(destination.y-contact.y)+260)/aspect);
+    const height=width*aspect;
+    camera={x:(destination.x+contact.x-width)/2,y:(destination.y+contact.y-height)/2-24,width,height};
+   }else{
+    const width=860-470*q*q*(3-2*q),height=width*aspect;
+    camera={x:ballPoint.x-width*(.5+flight.direction*.25*q),y:ballPoint.y-height*(.78-.45*q),width,height};
+   }
+   previous={key,clock:s.clock,camera};return camera;
+  }
+  const focus=defensiveCameraFocus(s,ballPoint),target=cameraForFocus(focus,s);
   if(s.reducedMotion){previous={key,clock:s.clock,camera:target};return target;}
   if(!previous||previous.key!==key||s.clock<previous.clock){
    const width=s.followAction||s.throwTargets?target.width:Math.max(1536,target.width),height=width*aspect;
@@ -311,7 +332,7 @@ export function createDefensiveCameraTracker(){
  }
  return{sample,reset};
 }
-export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
+export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
  const fieldCameraTracker=createDefensiveCameraTracker();
  let lastView='bat',fieldTransitionStart=0,fieldTransitionImage=null,lastFieldCamera=null;
  const defenseSets={'coral-club':['fieldPark','coralKenField','coralNoahField'],'navy-stars':['fieldPark','fielder','fieldThrow','flyFielder','navyDylanField','navyKenField']};
@@ -355,10 +376,14 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   }
  }
  function drawPositionMap(players,activeId,ballOnScreen){
+  if(mapCanvas)mapCanvas.hidden=!players?.length;
   if(!players?.length)return;
+  const c=(mapCanvas??canvas).getContext('2d');
   const unit=1600/Math.max(360,Math.min(1024,canvas.clientWidth||800));
   const coversBall=ballOnScreen&&ballOnScreen.x<32+108*unit&&ballOnScreen.y>225&&ballOnScreen.y<265+81*unit;
-  c.save();c.translate(coversBall?1584-108*unit:16,245);c.scale(unit,unit);
+  c.save();
+  if(mapCanvas){c.clearRect(0,0,mapCanvas.width,mapCanvas.height);c.scale(mapCanvas.width/108,mapCanvas.height/81);}
+  else{c.translate(coversBall?1584-108*unit:16,245);c.scale(unit,unit);}
   c.fillStyle='#102e38ec';c.beginPath();c.roundRect(0,0,108,81,9);c.fill();
   const mapScale=Math.min(.208,48/Math.max(1,...players.map(p=>Math.abs(p.point.x))),63/Math.max(1,...players.map(p=>p.point.y)));
   const point=p=>[54+p.x*mapScale,70-p.y*mapScale];
@@ -369,7 +394,7 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   // Keep the selected fielder legible when a backup reaches the same ground.
   const drawDot=p=>{
    const [x,y]=point(p.point),selected=p.id===activeId;
-   oval(x,y,selected?5:3.4,selected?5:3.4,selected?'#ffe274':'#ecf5f1');
+   c.beginPath();c.ellipse(x,y,selected?5:3.4,selected?5:3.4,0,0,2*Math.PI);c.fillStyle=selected?'#ffe274':'#ecf5f1';c.fill();
    c.strokeStyle='#18394a';c.lineWidth=1;c.stroke();
   };
   for(const p of players)if(p.id!==activeId)drawDot(p);
@@ -418,7 +443,7 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   c.fillStyle='#183b54df';c.fillRect(40,810,410,76);c.fillStyle='#fff';c.font='bold 24px system-ui';c.fillText(actor.name+' · '+actor.position+' · '+f.stage,60,844);c.font='18px system-ui';c.fillText(f.flyBall?'Fly catch and return':'First-base timing · runner art pending',60,873);
   if(f.call){c.fillStyle=f.call==='out'?'#a83735ee':'#176b50ee';c.fillRect(630,110,340,65);c.fillStyle='white';c.font='bold 34px system-ui';c.textAlign='center';c.fillText(f.flyBall?'FLY OUT':f.call==='out'?'OUT AT FIRST':'SAFE AT FIRST',800,154);c.textAlign='start';}
  }
- function draw(s){lastView='bat';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;c.clearRect(0,0,1600,960);if(!art.park)return;if(usesFieldView(s)){fieldView(s);return;}c.drawImage(art.park,0,0,1600,960);
+ function draw(s){if(mapCanvas)mapCanvas.hidden=true;lastView='bat';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;c.clearRect(0,0,1600,960);if(!art.park)return;if(usesFieldView(s)){fieldView(s);return;}c.drawImage(art.park,0,0,1600,960);
   const scenery=art[STADIUM_ART[s.homeTeamId??'navy-stars']];if(scenery)c.drawImage(scenery,0,0,scenery.naturalWidth,scenery.naturalHeight/2,0,0,1600,STADIUM_SCENERY_HEIGHT);
   const lineup=s.liveDefense&&s.phase!=='menu'&&startingDefense.get(s.pitcherId);
   if(lineup)drawStartingFielders(lineup);
@@ -432,6 +457,12 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   const z=SCENE_GEOMETRY.zone;c.strokeStyle='#fff9e3bb';c.lineWidth=3;c.strokeRect(z.x-z.rx,z.y-z.ry,z.rx*2,z.ry*2);const x=z.x+s.aim.x*z.rx,y=z.y-s.aim.y*z.ry;
   c.strokeStyle='#fffef0';c.lineWidth=3;c.beginPath();c.arc(x,y,29,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(x-39,y);c.lineTo(x-18,y);c.moveTo(x+18,y);c.lineTo(x+39,y);c.moveTo(x,y-39);c.lineTo(x,y-18);c.moveTo(x,y+18);c.lineTo(x,y+39);c.stroke();
   if(s.phase==='flight'){const b=pitchPosition(s.pitch,s.elapsed,s.pitcherId);ball(b.x,b.y,b.r);const remain=clamp(1-s.elapsed/s.pitch.duration,0,1);c.strokeStyle='#ffe8a9b0';c.lineWidth=2;c.beginPath();c.arc(x,y,29+remain*70,0,Math.PI*2);c.stroke();}
+  else if(s.phase==='hit'&&s.battedPoint){
+   const impact=pitchPosition(s.pitch,s.elapsed,s.pitcherId),p=s.battedPoint;
+   const depth=p.y/(60.5+p.y),x=impact.x+(957-impact.x)*depth+p.x*8*(1-depth);
+   const y=impact.y+(490-impact.y)*depth-(p.z-3)*9*(1-depth);
+   ball(x,y,impact.r*(1-depth));
+  }
   else if(s.phase==='hit'){const q=clamp(s.clock/1.3,0,1),start=pitchPosition(s.pitch,Math.min(s.pitch.duration,s.swingAt+.14),s.pitcherId),dir=fieldPlay(s).direction;const end={x:900+dir*480,y:450};const bx=start.x+(end.x-start.x)*q,by=start.y+(end.y-start.y)*q-Math.sin(q*Math.PI)*200;ball(bx,by,Math.max(3,14*(1-q)));}
   if(lineup)drawPositionMap(lineup,s.pitcherId);
   if(s.phase==='result'&&s.result?.missCue==='Aim'&&s.pitch){
@@ -443,12 +474,24 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   }
  }
  function drawDefense(s){
+  if(mapCanvas&&s.controlRail)s={...s,controlRail:false};
   if(lastView==='pitch'&&!s.reducedMotion&&canvas.ownerDocument){fieldTransitionImage=canvas.ownerDocument.createElement('canvas');fieldTransitionImage.width=1600;fieldTransitionImage.height=960;fieldTransitionImage.getContext('2d').drawImage(canvas,0,0);fieldTransitionStart=s.clock;}
   lastView='field';
   if(!art.fieldPark){c.clearRect(0,0,1600,960);return;}
   const poses=new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,pose])=>pose));
-  const b=liveBallPoint(s,poses),camera=fieldCameraTracker.sample(s,b),scale=1600/camera.width,viewHeight=s.controlRail?FIELD_PLAY_HEIGHT:960;lastFieldCamera={...camera,clock:s.clock,viewHeight};
-  c.clearRect(0,0,1600,960);c.fillStyle='#122f43';c.fillRect(0,0,1600,960);c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.fillStyle='#8bb75a';c.fillRect(0,0,1600,viewHeight);c.scale(scale,scale);c.translate(-camera.x,-camera.y);c.drawImage(art.fieldPark,0,0,1536,1024);
+  const b=liveBallPoint(s,poses),tracked=fieldCameraTracker.sample(s,b),viewHeight=s.controlRail?FIELD_PLAY_HEIGHT:960;
+  // Extend the camera's field of view to the available space. Keep the
+  // tracked play centered and preserve one visual scale for both axes.
+  const ratio=mapCanvas&&canvas.clientHeight&&canvas.clientWidth?canvas.clientWidth/canvas.clientHeight:1600/viewHeight;
+  const height=Math.min(Math.max(tracked.height,tracked.width/ratio),Math.max(1024,tracked.height));
+  const width=height*ratio;
+  const x=width<tracked.width?b.x-(b.x-tracked.x)*width/tracked.width:tracked.x-(width-tracked.width)/2;
+  const y=tracked.y-(height-tracked.height)/2;
+  const camera={x:width>tracked.width&&width<=1536?clamp(x,0,1536-width):x,
+   y:height>tracked.height&&height<=1024?clamp(y,0,1024-height):y,width,height};
+  const scale=1600/width,verticalScale=viewHeight/height;
+  lastFieldCamera={...camera,clock:s.clock,viewHeight,surfaceHeight:960/verticalScale};
+  c.clearRect(0,0,1600,960);c.fillStyle='#122f43';c.fillRect(0,0,1600,960);c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.fillStyle='#8bb75a';c.fillRect(0,0,1600,viewHeight);c.scale(scale,verticalScale);c.translate(-camera.x,-camera.y);c.drawImage(art.fieldPark,0,0,1536,1024);
   // Keep guides readable in CSS pixels on a phone instead of shrinking them
   // with the 1600px drawing surface or the pulled-back field camera.
   const guideUnit=1600/Math.max(320,Math.min(1600,canvas.clientWidth||1600))/scale;
@@ -468,7 +511,29 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
    const q=fieldProject(selected.point);c.save();c.translate(q.x-34*guideUnit,q.y);c.scale(guideUnit,guideUnit);
    c.beginPath();c.moveTo(-7,-6);c.lineTo(2,0);c.lineTo(-7,6);c.closePath();c.fillStyle='#b6f8ff';c.fill();c.strokeStyle='#12465a';c.lineWidth=2;c.stroke();c.restore();
   }
+  const freeContact=s.battedFlight&&s.possession==='free'&&!s.throwFromId;
+  if(freeContact){
+   const turf=fieldProject(s.ball),altitude=s.ball.z??0;
+   oval(turf.x,turf.y,(5+Math.min(altitude,35)*.08)*guideUnit,2.5*guideUnit,'#112b3180');
+   const age=s.battedFlight.ground?groundImpactAge(s.clock):s.clock-s.battedFlight.landingTime;
+   if(age>=0&&age<.16&&!s.reducedMotion){
+    const impact=fieldProject(battedBallAt(s.battedFlight,s.clock-age));
+    c.save();c.globalAlpha=1-age/.16;c.strokeStyle='#ffe7a4';c.lineWidth=1.7*guideUnit;
+    c.beginPath();const r=(4+age*64)*guideUnit;c.ellipse(impact.x,impact.y,r,r*.42,0,0,2*Math.PI);c.stroke();c.restore();
+   }
+  }
   const actors=[...s.players.map(p=>({p,q:fieldProject(p.point)})),...s.runners.filter(r=>!r.out||Number.isFinite(r.taggedAt)&&s.clock-r.taggedAt<.45).map(r=>({p:r,q:fieldProject(r.point),runner:true}))].sort((a,b)=>a.q.y-b.q.y);
+  for(const {p,q,runner} of actors){
+   const controlled=selected&&p.id===selected.id;
+   const name=(controlled?'YOU · ':'')+(p.name??s.runnerNames?.[p.id]??'Runner');
+   const label=name+(p.fieldAction&&!poses.has(p.id)?' · '+p.fieldAction.kind.toUpperCase():'');
+   const crowded=actors.some(other=>other.runner!==runner&&Math.abs(other.q.x-q.x)<26*guideUnit&&Math.abs(other.q.y-q.y)<34*guideUnit);
+   const labelX=crowded?q.x+(runner?-16:16)*guideUnit:q.x;
+   const labelY=q.y+(controlled?25:15)*guideUnit;
+   c.font='bold '+(controlled?12:10)*guideUnit+'px system-ui';c.textAlign=crowded?(runner?'right':'left'):'center';
+   c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102c40';c.strokeText(label,labelX,labelY);
+   c.fillStyle=controlled?'#b6f8ff':'#fff';c.fillText(label,labelX,labelY);c.textAlign='start';
+  }
   for(const {p,q,runner}of actors){
    const pose=runner?liveRunnerPose(s,p):poses.get(p.id);oval(q.x,q.y,18,5,'#153a3e35');
    if(pose&&art[fieldPoseDefinition(pose).asset]){const a=fieldPoseDefinition(pose),k=art[a.asset].naturalWidth/(a.sourceWidth??1536),foot=poseGround(pose,p);sprite(art[a.asset],a.rect.map(n=>n*k),a.anchor.map(n=>n*k),[foot.x,foot.y],(a.scale??LIVE_FIELD_SCALE)/k,a.mask?.map(p=>p.map(n=>n*k)));}
@@ -494,24 +559,31 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
     c.fillText(runner?'R':p.position,0,4);c.restore();
    }
   }
-  for(const {p,q,runner} of actors){
-   const controlled=selected&&p.id===selected.id;
-   const name=(controlled?'YOU · ':'')+(p.name??s.runnerNames?.[p.id]??'Runner');
-   const label=name+(p.fieldAction&&!poses.has(p.id)?' · '+p.fieldAction.kind.toUpperCase():'');
-   const crowded=actors.some(other=>other.runner!==runner&&Math.abs(other.q.x-q.x)<26*guideUnit&&Math.abs(other.q.y-q.y)<34*guideUnit);
-   const labelX=crowded?q.x+(runner?-16:16)*guideUnit:q.x;
-   const labelY=q.y+(controlled?25:15)*guideUnit;
-   c.font='bold '+(controlled?12:10)*guideUnit+'px system-ui';c.textAlign=crowded?(runner?'right':'left'):'center';
-   c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102c40';c.strokeText(label,labelX,labelY);
-   c.fillStyle=controlled?'#b6f8ff':'#fff';c.fillText(label,labelX,labelY);c.textAlign='start';
+  if(freeContact&&!s.reducedMotion&&s.clock>0){
+   // Sample elapsed flight in field coordinates so the streak stays on the
+   // same path as the ball when the camera pans or zooms.
+   const duration=s.battedFlight.ground?.09:s.flightType==='Fly ball'?.38:.14;
+   const projection=battedHeightScale(s.battedFlight),turf=fieldProject(s.ball);
+   const dx=b.x-turf.x,dy=b.y-(turf.y-s.ball.z*projection);
+   c.save();c.lineCap='round';c.strokeStyle='#fff3b7';
+   let from;
+   for(let i=0;i<=8;i++){
+    const q=i/8,at=battedBallAt(s.battedFlight,Math.max(0,s.clock-duration*(1-q)));
+    const straight=s.flightType==='Line drive'&&s.phase==='airborne'&&s.battedFlight.wallTime==null;
+    const to=straight?lineDrivePoint(s,Math.max(0,s.clock-duration*(1-q)),at):fieldProject(at);
+    if(!straight){to.x+=dx*q*q;to.y+=dy*q*q-at.z*projection;}
+    if(from){c.globalAlpha=.09+.62*q;c.lineWidth=(1+1.8*q)*guideUnit;c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);c.stroke();}
+    from=to;
+   }
+   c.restore();
   }
   const ballInCatchersMitt=s.tagUpRunnerId&&s.throwToId&&s.ballOwnerId===s.throwToId;
-  if(!ballInCatchersMitt&&!fieldBallIsPainted(s,poses))ball(b.x,b.y,4.5);if(s.tagPoint){const tag=fieldProject(s.tagPoint);c.strokeStyle='#ffd461';c.lineWidth=3;c.beginPath();c.arc(tag.x,tag.y,18,0,Math.PI*2);c.stroke();}c.restore();
+  if(!ballInCatchersMitt&&!fieldBallIsPainted(s,poses))ball(b.x,b.y,freeContact?Math.max(4.5,3.4*guideUnit):4.5);if(s.tagPoint){const tag=fieldProject(s.tagPoint);c.strokeStyle='#ffd461';c.lineWidth=3;c.beginPath();c.arc(tag.x,tag.y,18,0,Math.PI*2);c.stroke();}c.restore();
   if(s.call&&s.showCall!==false){c.fillStyle='#153a4bed';c.fillRect(40,140,360,65);c.fillStyle='white';c.font='bold 30px system-ui';c.textAlign='center';c.fillText(s.call==='homerun'?'HOME RUN':s.airCatch?'CAUGHT · OUT':s.playType==='doubleplay'?'DOUBLE PLAY':s.playType==='tripleplay'?'TRIPLE PLAY':s.call==='out'?'OUT':s.call==='safe'?'SAFE':s.canTag?'TAG RUNNER':'NO FORCE',220,184);c.textAlign='start';}
   if(s.showReviewNotice!==false){c.fillStyle='#153a4bdc';c.fillRect(440,850,720,42);c.fillStyle='white';c.font='20px system-ui';c.textAlign='center';c.fillText('Character views still in progress use named markers',800,878);c.textAlign='start';}
   if(s.reducedMotion)fieldTransitionImage=null;
-  if(fieldTransitionImage){const q=clamp((s.clock-fieldTransitionStart)/.38,0,1);if(q>=1||s.clock<fieldTransitionStart)fieldTransitionImage=null;else{c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.globalAlpha=1-q;c.drawImage(fieldTransitionImage,80*q,48*q,1600*(1-.1*q),960*(1-.1*q));c.restore();}}
-  drawPositionMap(s.players,s.ballOwnerId??(s.phase==='throw'?s.throwToId:s.activeFielderId??s.fielderId),{x:(b.x-camera.x)*scale,y:(b.y-camera.y)*scale});
+  if(fieldTransitionImage){const q=clamp((s.clock-fieldTransitionStart)/.38,0,1);if(q>=1||s.clock<fieldTransitionStart)fieldTransitionImage=null;else{c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.globalAlpha=1-q;const fit=Math.min(1,1600/960/ratio),w=1600*fit*(1-.1*q),h=w*ratio*960/1600;c.drawImage(fieldTransitionImage,(1600-w)/2,(viewHeight-h)/2,w,h);c.restore();}}
+  drawPositionMap(s.players,s.ballOwnerId??(s.phase==='throw'?s.throwToId:s.activeFielderId??s.fielderId),{x:(b.x-camera.x)*scale,y:(b.y-camera.y)*verticalScale});
  }
  function paintFittedSwing(img,p,fit){
   const [hip,belt]=fit.belt, [,,w,h]=p.rect, k=img.naturalWidth/p.sourceWidth;
@@ -552,7 +624,7 @@ export function createSceneRenderer(canvas){const c=canvas.getContext('2d'),bank
   }
   c.restore();return true;
  }
- function drawPitching(s){
+ function drawPitching(s){if(mapCanvas)mapCanvas.hidden=true;
   lastView='pitch';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;
   c.clearRect(0,0,1600,960);
   // Approved composition supplies scenery only; all actors/ball remain live.

@@ -19,7 +19,7 @@ export function createFieldingPracticeUI({renderer,defenseControls,overlay,showM
   $('game').dataset.playMode='field';$('game').classList.toggle('menu-open',p.paused||summary);
   $('hud').hidden=summary;$('coral').textContent=p.team.short;$('coral').style.background=p.team.color;$('half').textContent='DRILL '+(p.index+1)+'/'+FIELDING_DRILLS.length;$('navy').textContent='OUTS '+(p.summary.outs+(p.phase==='field'?(s.playOuts??0):0));$('navy').style.background='#254e6b';$('count').textContent=p.drill.title;
   $('pause').hidden=summary;$('pause').disabled=summary;$('phase-label').hidden=summary;$('phase-label').textContent=s.moveEnabled?controls.heading:'FIELDING PRACTICE';$('replay-tips').hidden=true;
-  for(const id of['action','pad','pitch-picker','pitches','control-hint'])$(id).hidden=true;
+  for(const id of['action','pad','pitches','control-hint'])$(id).hidden=true;
   defenseControls.render(controls,s,{active:!summary&&p.phase==='field'});$('move-pad').hidden=!controls.moveVisible;$('move-pad').setAttribute('aria-disabled',String(!controls.moveEnabled));
   $('possession').hidden=summary;$('possession').textContent=feedback.possession;$('play-call').hidden=summary||!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
   $('message').hidden=summary;$('message').textContent=p.phase==='review'?p.results.at(-1).detail:s.moveEnabled?controls.hint:s.tagPending?'Ready to tag · Waiting for the runner':s.canTag?'Tap Tag Runner · An out needs a tag':s.canThrow?'Ball secured · Tap a base to throw':s.phase==='throw'?'Throw to '+({'1B':'first base','2B':'second base','3B':'third base',HOME:'home plate'}[s.target]??'the receiver'):s.phase==='caught'?'Caught · Batter out':p.drill.hint;

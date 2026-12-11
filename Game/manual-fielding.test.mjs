@@ -1,7 +1,7 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{GroundDefense}from'./defense-play.mjs';import{FlightDefense}from'./flight-defense.mjs';import{DeviceGame}from'./device-game.mjs';import{fieldDirectionFromScreen,fieldTargetPosition}from'./defense-controls.mjs';import{fieldProject}from'./field-camera.mjs';import{captureMatchCheckpoint,resumeMatchCheckpoint}from'./match-save.mjs';
 import{fieldLocomotionPose}from'./field-motion.mjs';
-import {fieldPointAtTouch} from './defense-controls.mjs';
+import {fieldPointAtTouch,fieldPlayerAtTouch} from './defense-controls.mjs';
 const options={teamId:'navy-stars',batterId:'coral-club-emma',target:{x:-40,y:115}};
 test('a steering turn carries momentum and travels the same curve at 30 and 60 Hz',()=>{
  const endpoints=[];
@@ -124,3 +124,17 @@ test('base markers use the rendered camera and movement directions follow its pe
 });
 test('manual native locomotion animates without an automatic arrival time',()=>{const p=new FlightDefense({...options,contact:{quality:.5,launchAngle:40,direction:0}}).enableManualFielding();p.setFielderInput(0,-1);p.step(.05);let s=p.state,f=s.players.find(f=>f.id===s.activeFielderId);assert.equal(f.controlled,true);assert.ok(fieldLocomotionPose(s,f));const first=fieldLocomotionPose(s,f).frameIndex;p.step(.2);s=p.state;f=s.players.find(f=>f.id===s.activeFielderId);assert.notEqual(fieldLocomotionPose(s,f).frameIndex,first);});
 test('slide/dive has a bounded burst, cannot repeat during recovery, and cannot catch a high ball',()=>{const p=new GroundDefense({...options,target:{x:120,y:210}}).enableManualFielding(),before=p.playerPoint(p.fielder);p.setFielderInput(1,0);assert.equal(p.performFieldAction(),true);assert.equal(p.performFieldAction(),false);p.step(.4);assert.ok(Math.abs(p.playerPoint(p.fielder).x-before.x-12.16)<.01);const held=p.playerPoint(p.fielder);p.step(.3);assert.deepEqual(p.playerPoint(p.fielder),held);p.step(.4);assert.equal(p.performFieldAction(),true);const high=new GroundDefense(options).enableManualFielding();high.fieldBallAt=()=>({...high.manual.point,z:20});high.performFieldAction();high.step(.4);assert.equal(high.state.ballOwnerId,null);});
+
+test('base, fielder and grass taps use the visible wide or tall field',()=>{
+ const first={x:90/Math.sqrt(2),y:90/Math.sqrt(2)},foot=fieldProject(first);
+ for(const [width,height] of [[874,342],[394,659]]){
+  const rect={left:12,top:8,width,height};
+  const camera={x:foot.x-width*.6,y:foot.y-height*.4,width,surfaceHeight:height,viewHeight:960};
+  const at=fieldTargetPosition('1B',camera);
+  assert.ok(Math.abs(at.x-.6)<1e-6&&Math.abs(at.y-.4)<1e-6);
+  const x=rect.left+at.x*width,y=rect.top+at.y*height;
+  const point=fieldPointAtTouch(camera,rect,x,y);
+  assert.ok(Math.hypot(point.x-first.x,point.y-first.y)<1e-6);
+  assert.equal(fieldPlayerAtTouch([{id:'first',point:first}],camera,rect,x,y-35).id,'first');
+ }
+});

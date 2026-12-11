@@ -73,7 +73,7 @@ export class DeviceGame {
   else if(this.phase==='flight'){
    this.elapsed+=dt;
    if(this.userBatting){
-    if(this.contact&&this.elapsed>=this.swingAt+SWING_LEAD&&this.contact.kind==='hit'){this.elapsed=this.swingAt+SWING_LEAD;this.phase='contact';this.clock=0;}
+    if(this.contact&&this.elapsed>=this.swingAt+SWING_LEAD&&this.contact.kind==='hit'){this.elapsed=this.swingAt+SWING_LEAD;this.beginFair(this.contact,'contact');}
     else if(this.elapsed>=Math.max(this.pitch.duration+.2,this.swingAt===null?0:this.swingAt+SWING_LEAD)){this.finishPitch(this.contact??judgeTake(this.pitch));}
    }else{
     const fair=['single','double','triple','homerun','groundout','flyout'].includes(this.cpu.kind);
