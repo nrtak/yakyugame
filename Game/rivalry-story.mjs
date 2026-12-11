@@ -1,7 +1,22 @@
 import {TEAMS} from './rosters.mjs';
 export const STORY_TITLE='Story Mode';
 export const STORY_FOCUSES={contact:{id:'contact',title:'Find the barrel',short:'Contact',detail:'Put three fair balls in play. Fielded outs count too.',target:3},teamwork:{id:'teamwork',title:'Pass the spotlight',short:'Teammates',detail:'Get hits with two different teammates.',target:2},defense:{id:'defense',title:'Finish the inning',short:'Outs',detail:'Record three outs while your club is on defense.',target:3}};
-export function storyFocusProgress(match,teamId,focusId='contact'){const f=Object.hasOwn(STORY_FOCUSES,focusId)?STORY_FOCUSES[focusId]:null;if(!f)throw Error('Unknown story focus');const side=match?.teamIds?.indexOf(teamId);if(![0,1].includes(side)||!Array.isArray(match.log))throw Error('Invalid story goal context');const fair=new Set(['single','double','triple','homerun','groundout','flyout','fielderschoice']),contacts=match.log.filter(e=>e.team===side&&fair.has(e.kind)).length,hitters=team(teamId).players.filter(p=>match.stats?.[p.id]?.h>0).length,outs=match.log.filter(e=>e.team!==side).reduce((n,e)=>n+(Array.isArray(e.retired)?e.retired.length:['groundout','flyout','strikeout'].includes(e.kind)?1:0)+(e.steal?.safe===false?1:0),0),value=focusId==='contact'?contacts:focusId==='teamwork'?hitters:outs;return{...f,value,complete:value>=f.target};}
+const fairPlays=new Set(['single','double','triple','homerun','groundout','flyout','fielderschoice']);
+function storyOuts(event){
+ const retired=event.retired?.length??(['groundout','flyout','strikeout'].includes(event.kind)?1:0);
+ return retired+Number(event.steal?.safe===false)+Number(event.tagUp?.safe===false);
+}
+export function storyFocusProgress(match,teamId,focusId='contact'){
+ const focus=Object.hasOwn(STORY_FOCUSES,focusId)?STORY_FOCUSES[focusId]:null;
+ if(!focus)throw Error('Unknown story focus');
+ const side=match?.teamIds?.indexOf(teamId);
+ if(![0,1].includes(side)||!Array.isArray(match.log))throw Error('Invalid story goal context');
+ let value;
+ if(focusId==='contact')value=match.log.filter(e=>e.team===side&&fairPlays.has(e.kind)).length;
+ else if(focusId==='teamwork')value=team(teamId).players.filter(p=>match.stats?.[p.id]?.h>0).length;
+ else value=match.log.reduce((n,event)=>event.team===side?n:n+storyOuts(event),0);
+ return{...focus,value,complete:value>=focus.target};
+}
 export const STORY_AWARDS={'story-ball-in-play':'Find Your Swing','story-shared-spotlight':'Shared Spotlight','story-hold-the-line':'Hold the Line','story-opening-day':'Opening Day Together','story-showcase-host':'Showcase Host Pennant'};
 Object.assign(STORY_AWARDS,{'story-focus-contact':'Find the Barrel','story-focus-teamwork':'Pass the Spotlight','story-focus-defense':'Finish the Inning','story-spotlight-mia':'Mia Holds the Corner','story-spotlight-clara':'Clara’s Call'});
 export function storyMatchSeed(s){if(!s?.story||typeof s.pendingMatchId!=='string'||!s.pendingMatchId)throw Error('Prepare a story game first');let n=2166136261;for(const char of s.id+':'+s.pendingMatchId){n^=char.charCodeAt(0);n=Math.imul(n,16777619);}return n>>>0;}
@@ -9,10 +24,9 @@ const team=id=>TEAMS.find(t=>t.id===id),captain=id=>team(id)?.players.find(p=>p.
 export function storyGameSummary(match,teamId,matchId,focusId='contact'){
  const side=match?.teamIds?.indexOf(teamId),club=team(teamId);
  if(!club||![0,1].includes(side)||!match.over||!Array.isArray(match.log)||!Array.isArray(match.score)||match.score.length!==2||!match.score.every(count)||typeof matchId!=='string'||!matchId)throw Error('A completed story game is required');
- const fair=new Set(['single','double','triple','homerun','groundout','flyout','fielderschoice']);
- const contacts=match.log.filter(e=>e.team===side&&fair.has(e.kind)).length;
+ const contacts=storyFocusProgress(match,teamId,'contact').value;
  const hitters=club.players.filter(p=>match.stats?.[p.id]?.h>0).map(p=>p.id);
- const fieldOuts=match.log.filter(e=>e.team!==side).reduce((n,e)=>n+(Array.isArray(e.retired)?e.retired.length:['groundout','flyout','strikeout'].includes(e.kind)?1:0)+(e.steal?.safe===false?1:0),0);
+ const fieldOuts=storyFocusProgress(match,teamId,'defense').value;
  const highlight=[...match.log].reverse().find(e=>e.team===side&&(e.runs>0||e.steal?.safe)||e.team!==side&&(e.playType==='doubleplay'||e.playType==='tripleplay'));
  const score=[match.score[side],match.score[1-side]];
  return{matchId,score,contacts,hitters,fieldOuts,focus:storyFocusProgress(match,teamId,focusId),highlight:highlight?.title??(contacts?'You kept putting the ball in play.':'Every inning gave the club something to learn.')};

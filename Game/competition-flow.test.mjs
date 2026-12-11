@@ -1,3 +1,11 @@
+
+test('every Derby hitter faces the pitcher loaded for their batting turn',()=>{
+ for(const hitter of DERBY_HITTERS){
+  const rival=DERBY_HITTERS.find(p=>p.id!==hitter.id);
+  const derby=new DerbySession({ids:[hitter.id,rival.id]});
+  assert.equal(derby.sceneState().pitcherId,hitter.id==='navy-stars-ryan'?'coral-club-emma':'navy-stars-ryan');
+ }
+});
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createCup,cupFixture,prepareCupMatch,recordCupMatch,restoreCup} from './club-cup.mjs';
 import {DerbySession,DERBY_HITTERS,createDerbySaveStore} from './derby-session.mjs';

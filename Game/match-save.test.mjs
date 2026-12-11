@@ -12,6 +12,27 @@ test('bad or future save data is preserved and never installed as live rules sta
  const d=disk();d.setItem(MATCH_SAVE_KEY,'{"version":2}');const s=createMatchSaveStore(d);s.save('A',{runId:'a',game:g});assert.equal(d.getItem(MATCH_SAVE_KEY),'{"version":2}');assert.match(s.notice,/session/);assert.ok(s.read('A'));assert.equal(captureMatchCheckpoint(new DeviceGame()),null);
 });
 
+test('older competition checkpoints survive playing other modes, relaunch and clearing a different game',()=>{
+ for(const mode of ['series','cup']){
+  const storage=disk(),game=new DeviceGame();
+  game.start();game.finishPitch({kind:'single'});
+  const legacy={runId:'old',series:mode==='series',cup:mode==='cup',checkpoint:captureMatchCheckpoint(game)};
+  storage.setItem(MATCH_SAVE_KEY,JSON.stringify({version:1,saves:{player:legacy}}));
+  const store=createMatchSaveStore(storage);
+  assert.equal(store.read('player','single'),null);
+  assert.deepEqual(store.read('player',mode),legacy);
+  const other=mode==='series'?'cup':'series';
+  game.next();game.finishPitch({kind:'strike'});
+  store.save('player',{game,runId:'new'});
+  store.save('player',{game,runId:'other',[other]:true});
+  const reloaded=createMatchSaveStore(storage);
+  assert.equal(reloaded.read('player','single').checkpoint.match.strikes,1);
+  assert.equal(reloaded.read('player',mode).checkpoint.match.strikes,0);
+  assert.equal(reloaded.clear('player','other'),true);
+  assert.equal(reloaded.read('player',other),null);
+  assert.equal(createMatchSaveStore(storage).read('player',mode).runId,'old');
+ }
+});
 test('corrupt statistics and future inning runs are rejected even when line totals agree',()=>{
  const g=new DeviceGame({innings:3});g.start();g.finishPitch({kind:'single'});g.next();const snap=captureMatchCheckpoint(g);
  for(const change of [s=>s.match.hits[0]++,s=>s.match.stats[g.teams[0].players[0].id].r++,s=>s.match.lineScore[0][2]=0,s=>s.match.stats[g.teams[0].players[0].id].ab=0]){const edited=structuredClone(snap);change(edited);assert.throws(()=>resumeMatchCheckpoint(edited));}

@@ -406,14 +406,14 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 .matchup-fields label,.matchup-more label{display:grid;gap:4px;color:#244756;font-size:13px;font-weight:750}
 .matchup-fields label:first-of-type,#series-summary{grid-column:1/-1}
 #menu .matchup-fields select,#menu .matchup-more select{width:100%;min-width:0;margin:0}
-#menu #saved-summary{display:block;margin:3px 0 12px;font-size:12px}
+#menu #saved-summary{display:block;margin:0;font-size:13px;font-weight:650}
 #menu #resume-saved{margin:0;background:#214858;color:white}
 #menu .matchup-more,#menu .controls{padding:0;border:0;border-bottom:1px solid #c8d5cb;background:none;border-radius:0}
 #menu summary{min-height:44px;padding:12px 0;cursor:pointer;color:#254d60;font-weight:750;font-size:13px}
 #menu #start{width:auto;margin:5px var(--panel-pad) 12px;min-height:46px;box-shadow:none}
 #menu .venue-badge{right:auto;background:#193848e8;border-radius:24px}
 #menu .matchup-art{background-image:linear-gradient(0deg,#102c3bf5,#102c3b88 27%,transparent 70%),var(--venue-image);background-size:cover;background-position:center}
-#overlay .competition-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#overlay .competition-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #overlay .competition-actions button{margin:0;padding:14px 10px;border-color:#355e62;background:#215056;color:white}
 @media(orientation:portrait){
  #menu{display:flex;flex-direction:column}
@@ -520,6 +520,7 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #overlay .story-route {margin-top:12px}
 #overlay #competitions .competition-actions button {display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;min-height:clamp(112px,31dvh,210px)!important;padding:14px;border-radius:15px;background:linear-gradient(0deg,#0a243bec 12%,#0a243b8c 52%,transparent),var(--event-art) center/cover;color:white}
 .competition-actions #open-derby {--event-art:url('assets/menu-single-game-ballpark.png')}
+.competition-actions #open-series {--event-art:url('assets/menu-a3-emma-ryan-v1.png')}
 .competition-actions #open-cup {--event-art:url('assets/menu-competition-cup.png')}
 .competition-actions #open-collection {--event-art:url('assets/menu-story-park.png')}
 .competition-actions strong {font:italic 850 clamp(19px,2.4vw,30px)/1.12 system-ui}
@@ -595,7 +596,26 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 .drill-setup{display:grid;gap:10px}
 #overlay .drill-setup p{margin:0;font-size:16px}
 #overlay .drill-setup button{width:100%;margin:0}
-#overlay #competitions .competition-actions button{min-height:clamp(146px,48dvh,300px)!important;box-shadow:inset 0 1px #fff6}
+#overlay #competitions .competition-actions button{
+ min-height:clamp(92px,calc(50dvh - 70px),220px)!important;box-shadow:inset 0 1px #fff6;
+ border:0;background-color:#153b53;background-position:center 36%;text-shadow:0 1px 5px #071e33
+}
+#overlay #competitions #open-series{
+ background:linear-gradient(90deg,#112e47 6%,#112e47bf 38%,transparent 70%),
+ var(--event-art) right -12% top/70% auto no-repeat,#1b4665
+}
+#overlay #competitions #open-cup{background-position:center 20%}
+#overlay .card #cup-bracket #cup-rounds p{border:0;background:none}
+#overlay .card #collection .collection-grid article{background:white}
+@media(orientation:landscape) and (max-height:430px){
+ #overlay .card #record-values{gap:5px;margin-block:8px}
+ #overlay .card #record-values .record-cell{padding-block:5px}
+ #overlay .card #record-values .record-cell b{font-size:20px}
+ #overlay .card #record-values .record-cell span{font-size:12px}
+}
+@media(max-width:480px){
+ #overlay #competitions .competition-actions button{min-height:clamp(110px,calc(25dvh - 46px),190px)!important}
+}
 #overlay .card[data-screen=tutorial]{width:min(92%,700px);background:#f2f7fa}
 #overlay #tutorial{padding:clamp(14px,2.2vw,25px)}
 #tutorial .eyebrow{color:#315975}
@@ -750,7 +770,18 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #menu .club-pick:focus-visible{outline-offset:-4px}
 #menu .club-pick:disabled{opacity:1}
 .fixture-notes:empty,.fixture-notes:not(:has(>:not([hidden]))){display:none}
-.fixture-notes{max-height:72px;overflow:auto}.fixture-notes p{margin:4px 0}
+.fixture-notes{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.fixture-notes p{margin:0}
+#overlay #menu #series-summary{background:transparent;color:#365164;padding:0;font-size:14px}
+#overlay #menu #matchup-error{color:#9c2f25;font-weight:700}
+#overlay .card[data-screen=load-error]{padding:24px;text-align:center;background:#f5f9fb}
+@media(orientation:landscape) and (max-height:360px){
+ #overlay #menu{gap:4px;padding-block:5px;grid-template-rows:auto minmax(92px,1fr) auto auto}
+ #overlay #menu #team-choices .club-pick{min-height:92px}
+ #overlay #menu #start{font-size:15px;padding:6px}
+ #overlay #menu #start::after{content:none}
+ #overlay #menu #series-summary{font-size:13px}
+}
 #menu .fixture-controls{grid-row:4;display:grid;grid-template-columns:1fr 1.35fr 1fr;align-items:end;gap:clamp(8px,2vw,28px)}
 #menu .fixture-controls fieldset{grid-column:auto}
 #menu .fixture-controls legend{font:700 13px/1.3 system-ui}
@@ -1042,19 +1073,70 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #paused #pause-guide{margin:12px 0 18px;font:550 14px/1.45 system-ui}
 .pause-actions,.drill-result-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #overlay .pause-actions button,#overlay .drill-result-actions button{margin:0;min-height:44px;font:750 14px/1.15 system-ui;border-radius:10px}
-#overlay #paused #resume,#overlay #fielding-again{background:#ffce50;color:#162e34;border:0}
+#overlay #paused #resume,#overlay .session-result .drill-result-actions button:first-child{background:#ffce50;color:#162e34;border:0}
 #overlay #paused #resume{flex-basis:100%}
-#overlay #paused :is(#exit,#replay-tips),#overlay #fielding-home{flex:1;background:#e4eeeb;color:#164c42;border:1px solid #b5cec5}
+#overlay #paused :is(#exit,#replay-tips),#overlay .session-result .drill-result-actions button:last-child{flex:1;background:#e4eeeb;color:#164c42;border:1px solid #b5cec5}
 #overlay #fielding-drill-results{list-style:none;padding:0;margin:12px 0;display:grid;gap:0}
 #fielding-drill-results li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 12px;border-top:1px solid #cddbd6;margin:0;padding:7px 0;text-align:start}
 #fielding-drill-results li strong{font-size:14px;color:#173c42}
 #fielding-drill-results li b{color:#17594c;font:750 13px/1.3 system-ui;font-variant-numeric:tabular-nums}
 #fielding-drill-results li small{grid-column:1/-1;color:#486267}
 #overlay .drill-result-actions{position:sticky;bottom:0;background:#f5f8f4;padding:7px 0 2px}
-#overlay .drill-result-actions #fielding-again{flex:1}
-#overlay .drill-result-actions #fielding-home{flex:none}
+#overlay .drill-result-actions button:first-child{flex:1}
+#overlay .drill-result-actions button:last-child{flex:none}
 @media(orientation:landscape) and (min-width:540px){
  #overlay #fielding-drill-results{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
  #overlay .drill-result-actions{justify-content:end}
- #overlay .drill-result-actions #fielding-again{flex:none}
+ #overlay .drill-result-actions button:first-child{flex:none}
+}
+
+/* Shared menus and score summaries */
+#overlay .panel-header :is(#records-player,#settings-player){
+ display:block;font:750 11px/1.2 system-ui;color:#37647a;letter-spacing:.06em;margin-bottom:4px;overflow-wrap:anywhere
+}
+#overlay .card .panel :is(.panel-header,.panel-header h1){min-width:0}
+#overlay .card .panel-header h1{line-height:1.08}
+#overlay .card .panel-header .quiet{flex-shrink:0}
+#overlay .panel :is(input,select){min-width:0;font-size:16px}
+#overlay .card .panel :is(#profile-error,#derby-error):empty{display:none}
+#overlay .card #profile-list button{overflow-wrap:anywhere}
+#overlay .card #profile-list button[aria-pressed=true]::after{content:' ✓'}
+#overlay .card #record-values,.session-totals{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:8px;margin:12px 0
+}
+#overlay .card .record-cell{background:#fff;border:1px solid #cddde4;padding:10px 4px}
+#overlay .card .record-cell b{color:#15374e;font:850 24px/1.15 system-ui;font-variant-numeric:tabular-nums}
+#overlay .card .record-cell span{font:650 13px/1.2 system-ui;color:#3b586c}
+#overlay #record-values .record-cell:nth-child(-n+4){background:#15374e;border-color:#15374e}
+#overlay #record-values .record-cell:nth-child(-n+4) :is(b,span){color:white}
+#overlay #record-values .record-cell:nth-child(2) b{color:#ffda79}
+#overlay .card #record-values{grid-template-columns:repeat(4,minmax(0,1fr))}
+#overlay .cup-layout{display:grid;grid-template-columns:40% minmax(0,1fr);gap:20px;align-items:center}
+.cup-art{align-self:stretch;min-height:clamp(155px,47dvh,270px);border-radius:14px;background:url('assets/menu-competition-cup.png') 94% 30%/cover}
+#overlay #cup-play{width:100%;margin:6px 0 0}
+#overlay #cup-rounds h2{font-size:21px}
+#overlay #cup-rounds p{background:transparent;border:0;padding:0;font-weight:750}
+#overlay .collection-grid article{background:#fff;display:flex;flex-direction:column;align-items:stretch}
+#overlay .collection-grid article button{margin:auto 0 0;background:#174663;color:white;border:0}
+#overlay .collection-grid article button:disabled{background:#e4ecef;color:#425968;opacity:1}
+#overlay .collection-grid article p{margin:2px 0 12px;font-size:14px}
+#overlay .card .session-result{background:#f5f8f4}
+#overlay .session-result :is(#practice-score,#derby-winners,#fielding-score){
+ margin:8px 0 12px;font:800 clamp(16px,2.6vw,26px)/1.2 system-ui;color:#173c50
+}
+#derby-scores table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#overlay #derby-scores :is(td,th){font-size:clamp(13px,1.8vw,17px);text-align:right;padding:7px 4px;border-bottom:1px solid #cddde4}
+#overlay #derby-scores tr>:first-child{text-align:left}
+#derby-scores thead{color:#3a586a;font-size:13px}
+#derby-scores tbody{font-weight:700}
+#overlay .session-result .drill-result-actions{gap:10px;margin-top:8px}
+#overlay .session-result .drill-result-actions button:last-child{flex:none}
+#overlay .session-result .drill-result-actions button:first-child{flex:1}
+@media (max-width:520px){
+ #overlay .cup-layout{grid-template-columns:1fr;gap:10px}
+ #overlay .card #record-values,.session-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (orientation:landscape) and (min-width:710px){
+ #overlay #settings-page .settings-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #overlay .card #settings-page .settings-grid small{font-size:13px;margin-top:5px}
 }

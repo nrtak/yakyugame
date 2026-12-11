@@ -14,14 +14,15 @@ test('each fielding episode loads its actual runner and gives the right instruct
  }};
  try{
   for(const teamId of ['navy-stars','coral-club']){
-   let loaded;
+   let loaded,venue;
    const ui=createStorySpotlightUI({
     profiles:{current:{id:'tester',progression:{activeSeries:{id:'series',userTeamId:teamId,story:true,games:[{}]}}}},
-    renderer:{prepareDefense:(team,options)=>{loaded={team,ids:options.runnerIds};}},
+    renderer:{prepareVenue:id=>{venue=id;},prepareDefense:(team,options)=>{loaded={team,ids:options.runnerIds};}},
     defenseControls:{render(){}},onStart(){},update(){},overlay(){}
    });
    await ui.start();
    const session=ui.activity;
+   assert.equal(venue,teamId);
    assert.deepEqual(loaded,{team:teamId,ids:[session.offense.players[0].id]});
    if(teamId==='navy-stars')session.play.step(session.play.flight.landingTime+.1);
    session.trackFieldingTarget();
@@ -36,6 +37,19 @@ function completed(f){let m=createMatch({innings:3,homeTeamId:f.homeTeamId});whi
 function afterGame(team='coral-club',focusId='contact'){let p=chooseStoryFocus(start(team),{seriesId:'arc',focusId}),next=prepareSeriesMatch(p,'first'),m=completed(next.fixture);return recordSeriesMatch(next.progress,{matchId:'first',teamIds:m.teamIds,score:m.score,over:true,storyMatch:m});}
 function playSpotlight(team,move=true,throwBall=true){const p=new StorySpotlight(team);p.start();let n=0;while(p.phase==='field'&&n++<1600){const s=p.defense;if(move&&s.moveEnabled){const a=s.players.find(p=>p.id===s.activeFielderId),x=s.fieldingTarget.x-a.point.x,y=s.fieldingTarget.y-a.point.y,d=Math.hypot(x,y);p.setFielderInput(d>1?x/d:0,d>1?y/d:0);}if(throwBall&&s.canThrow)p.throwTo('1B');p.step(.02);}assert.ok(n<1600);return p;}
 
+test('a runner tagged out after a catch earns a second defensive out in the story and recap',()=>{
+ let m=createMatch();
+ m=applyOutcome(m,{kind:'groundout'}).match;
+ m=applyOutcome(m,{kind:'triple'}).match;
+ m=applyOutcome(m,{kind:'flyout',tagUp:{id:m.bases[2],safe:false}}).match;
+ const progress=storyFocusProgress(m,'navy-stars','defense');
+ assert.equal(progress.value,3);
+ assert.equal(progress.complete,true);
+ while(!m.over)m=applyOutcome(m,{kind:'groundout'}).match;
+ const recap=storyGameSummary(m,'navy-stars','tag-play','defense');
+ assert.equal(recap.fieldOuts,m.innings*3);
+ assert.equal(recap.focus.value,recap.fieldOuts);
+});
 test('chapter focus counts actual fair contacts, different hitters and defensive outs',()=>{let m=createMatch();m=applyOutcome(m,{kind:'foul'}).match;assert.equal(storyFocusProgress(m,'coral-club','contact').value,0);m=applyOutcome(m,{kind:'single'}).match;m=applyOutcome(m,{kind:'single'}).match;assert.equal(storyFocusProgress(m,'coral-club','teamwork').value,2);assert.equal(storyFocusProgress(m,'coral-club','teamwork').complete,true);const copy=structuredClone(m);storyFocusProgress(m,'coral-club','contact');assert.deepEqual(m,copy);assert.equal(storyFocusProgress(m,'navy-stars','defense').value,0);assert.throws(()=>storyFocusProgress(m,'coral-club','fake'));});
 test('focus selection locks to a prepared chapter and cannot change an already saved goal',()=>{let p=chooseStoryFocus(start(),{seriesId:'arc',focusId:'defense'});assert.equal(p.activeSeries.story.focus,'defense');p=prepareSeriesMatch(p,'one').progress;assert.throws(()=>chooseStoryFocus(p,{seriesId:'arc',focusId:'contact'}),/before starting/);assert.throws(()=>chooseStoryFocus(p,{seriesId:'wrong',focusId:'defense'}));});
 test('finished focus credits once and preserves score, chapter and legacy saves',()=>{const p=afterGame('coral-club','defense'),r=p.activeSeries.story.recaps[0];assert.equal(r.focus.complete,true);assert.equal(r.focus.value,9);assert.ok(p.awards.includes('story-focus-defense'));assert.equal(p.activeSeries.games[0].score[0],0);const old=structuredClone(p);delete old.activeSeries.story.focus;delete old.activeSeries.story.recaps[0].focus;assert.doesNotThrow(()=>normalizeProgression(old));const forged=structuredClone(p);forged.activeSeries.story.recaps[0].focus.value=100;assert.throws(()=>normalizeProgression(forged),/goal/);});

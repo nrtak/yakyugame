@@ -42,6 +42,6 @@ export function createFieldingPracticeUI({renderer,defenseControls,overlay,showM
   }
   else overlay(p.paused?'paused':null);
  }
- $('open-fielding').addEventListener('click',()=>{$('fielding-error').textContent='';showMenu('fielding-menu');});$('fielding-back').addEventListener('click',()=>{stop();showMenu('home');});$('fielding-start').addEventListener('click',start);$('fielding-again').addEventListener('click',()=>{stop();start();});$('fielding-home').addEventListener('click',home);
+ $('open-fielding').addEventListener('click',()=>{$('fielding-error').textContent='';showMenu('fielding-menu');});$('fielding-back').addEventListener('click',()=>{stop();showMenu('home');});$('fielding-start').addEventListener('click',start);$('fielding-again').addEventListener('click',()=>{stop();showMenu('fielding-menu');start();});$('fielding-home').addEventListener('click',home);
  return{get activity(){return session;},draw,update:refresh,start,stop,next(){if(session?.next()){signature='';update();}},throwTo(base){if(session?.throwTo(base)){signature='';update();}},tagRunner(){if(session?.tagRunner()){signature='';update();}}};
 }
