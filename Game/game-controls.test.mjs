@@ -1,6 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {gameControls} from './game-controls.mjs';
 import {GroundDefense} from './defense-play.mjs';
 const state=changes=>({phase:'ready',userBatting:true,swingAt:null,paused:false,...changes});
+test('swing is available throughout flight without prompting an immediate swing',()=>{
+ const controls=gameControls(state({phase:'flight'}));
+ assert.equal(controls.actionEnabled,true);
+ assert.equal(controls.actionLabel,'SWING');
+ assert.equal(controls.actionDetail,'');
+ assert.match(controls.hint,/arrives/);
+});
+
 test('field controls use a single snapshot and show switching only when available',()=>{
  const defense={players:[{id:'mia',name:'Mia',position:'1B'}],activeFielderId:'mia',moveEnabled:true,trackingTarget:true};
  let reads=0;

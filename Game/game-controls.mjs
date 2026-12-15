@@ -22,7 +22,7 @@ export function gameControls(game,defense=game.defense){
   heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?(defense?.sendHomeAvailable?'RUNNER ON THIRD':defense?.tagUpRunnerId?'PLAY AT HOME':'RUNNERS ADVANCING'):guide.heading):review?'PLAY COMPLETE':batting?'BATTING':'PITCHING',
   hint:field?(game.userBatting?runnerDecision??'Your runners advance automatically':guide.hint):review?(game.match?.over?'Final score':game.event?.halfEnded?'Changing sides':'The pitcher is getting ready for the next pitch'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
   actionVisible,actionEnabled,actionLabel:batting?'SWING':'PITCH',
-  actionDetail:batting?(game.swingAt!==null?'SWUNG':phase==='flight'?'TAP NOW':'GET READY'):phase==='pitch-ready'?'TAP TO THROW':phase==='windup'?'WINDUP':phase==='contact'?'IN PLAY':'IN FLIGHT',
+  actionDetail:batting?(game.swingAt!==null?'SWUNG':phase==='flight'?'':'GET READY'):phase==='pitch-ready'?'TAP TO THROW':phase==='windup'?'WINDUP':phase==='contact'?'IN PLAY':'IN FLIGHT',
   aimVisible:actionVisible,aimEnabled,pitchesVisible:!batting&&phase==='pitch-ready',throwsVisible:field&&!batting&&!!defense?.canThrow,
   moveVisible:field&&!batting&&!!defense?.moveEnabled,moveEnabled:field&&!batting&&!game.paused&&!!defense?.moveEnabled,
   fieldActionVisible:field&&!batting&&!!defense?.moveEnabled,fieldActionEnabled:field&&!batting&&!game.paused&&!!defense?.canFieldAction,fieldActionLabel:defense?.moveEnabled&&!defense?.canFieldAction?'RECOVER':defense?.fieldActionLabel??'DIVE',

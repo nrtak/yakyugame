@@ -342,8 +342,53 @@ export function createDefensiveCameraTracker(){
  }
  return{sample,reset};
 }
-export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
+export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
  const fieldCameraTracker=createDefensiveCameraTracker();
+ // Extend the empty stadium before any actors are drawn. Keeping this on a
+ // separate canvas leaves touch, pitch, strike zone and effects in 1600 x 960.
+ const battingEdges=[[490,695,440,360],[695,835,338,245],[835,960,196,120]];
+ const pitchingEdges=[[430,650,405,52],[650,960,160,410]];
+ let panoramaKey;
+ function extendStadium(key,pitching){
+  if(!panorama)return;
+  const horizon=pitching?430:490;
+  const edges=pitching?pitchingEdges:battingEdges;
+  if(key!==panoramaKey){
+   const bg=panorama.getContext('2d');
+   bg.clearRect(0,0,3200,960);
+   // Only empty scenery repeats. Never copy a live pitch, actor or HUD.
+   bg.save();
+   bg.translate(800,0);bg.scale(-1,1);
+   bg.drawImage(canvas,0,0,800,horizon,0,0,800,horizon);
+   bg.translate(-1600,0);
+   bg.drawImage(canvas,800,0,800,horizon,-800,0,800,horizon);
+   bg.restore();
+   bg.drawImage(canvas,0,0,1600,horizon,800,0,1600,horizon);
+   for(const [top,bottom,left,right] of edges){
+    const h=bottom-top;
+    // Feather the peripheral projection into the center at native scale.
+    // Only rebuild on stadium or camera changes, never for a moving player.
+    for(const [isLeft,width] of [[true,left],[false,right]]){
+     const length=width+800,blend=width*.52;
+     const slope=(width-blend/2)/(length-blend/2);
+     const sample=d=>d<blend?d-(1-slope)*d*d/(2*blend):width-(length-d)*slope;
+     for(let d=0;d<length;d+=12){
+      const end=Math.min(length,d+12),inner=sample(d),outer=sample(end);
+      const x=isLeft?width-outer:1600-width+inner;
+      const u=isLeft?800+width-end:2400-width+d;
+      bg.drawImage(canvas,x,top,outer-inner,h,u,top,end-d,h);
+     }
+    }
+   }
+   panoramaKey=key;
+  }
+  // Register both edges with the same projections under the live actors.
+  for(const [top,bottom,left,right] of edges){
+   const h=bottom-top;
+   c.drawImage(panorama,800,top,left,h,0,top,left,h);
+   c.drawImage(panorama,2400-right,top,right,h,1600-right,top,right,h);
+  }
+ }
  let lastView='bat',fieldTransitionStart=0,fieldTransitionImage=null,lastFieldCamera=null;
  const defenseSets={'coral-club':['fieldPark','coralKenField','coralNoahField'],'navy-stars':['fieldPark','fielder','fieldThrow','flyFielder','navyDylanField','navyKenField']};
  for(const team of Object.keys(defenseSets))for(const [id,views] of Object.entries(FIELD_STANDBY_CAST)){
@@ -518,6 +563,8 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
  }
  function draw(s){if(mapCanvas)mapCanvas.hidden=true;lastView='bat';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;c.clearRect(0,0,1600,960);if(!art.park)return;if(usesFieldView(s)){fieldView(s);return;}c.drawImage(art.park,0,0,1600,960);
   const scenery=art[STADIUM_ART[s.homeTeamId??'navy-stars']];if(scenery)c.drawImage(scenery,0,0,scenery.naturalWidth,scenery.naturalHeight/2,0,0,1600,STADIUM_SCENERY_HEIGHT);
+  if(panorama&&canvas.dataset.bats!==s.batterHand)canvas.dataset.bats=s.batterHand??'R';
+  extendStadium(scenery??art.park,false);
   const lineup=s.liveDefense&&s.phase!=='menu'&&startingDefense.get(s.pitcherId);
   if(lineup)drawStartingFielders(lineup);
   c.save();c.fillStyle='#f4f5df';c.textAlign='center';c.font='bold 25px system-ui';c.fillText(s.venue??'Navy Stadium',1097,244,244);c.restore();
@@ -525,7 +572,10 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
   if(pose&&!art[pose.asset]&&!failedCharacters.has(id))prepareBatter(id,hand).catch(()=>{});
   // No captain-clone placeholders: supporting players need their own reviewed art.
   if(!pitcher(pitcherFrame(s),s.pitcherId??'navy-stars-ryan',s)){oval(957,490,42,42,'#173d59');c.fillStyle='white';c.font='bold 21px system-ui';c.textAlign='center';c.fillText(pitcherFallbackLabel(s),957,498);c.font='16px system-ui';c.fillText('Pitching frames in progress',957,560);c.textAlign='start';}
-  if(pose&&art[pose.asset]){oval(470,925,87,12,'#173b3e25');batter(swingFrame(s),s.batterId,s.batterHand);}
+  if(pose&&art[pose.asset]){
+   oval(pose.world[0]+(hand==='L'?110:-110),925,87,12,'#173b3e25');
+   batter(swingFrame(s),s.batterId,s.batterHand);
+  }
   else{const left=s.batterHand!=='L',x=left?430:1220;c.fillStyle='#193d58e8';c.fillRect(x-150,715,300,115);c.fillStyle='#fff';c.font='bold 25px system-ui';c.textAlign='center';c.fillText(s.batterName+' · '+s.batterHand+' BAT',x,758);c.font='19px system-ui';c.fillText('Character artwork pending',x,795);c.textAlign='start';const t=s.swingAt===null?0:Math.max(0,s.elapsed-s.swingAt),a=t<.14?-1.1+t*9: .2+Math.min(t-.14,.4)*3;c.save();c.translate(left?680:1110,645);c.rotate(left?a:-a);c.strokeStyle='#d5a157';c.lineWidth=22;c.lineCap='round';c.beginPath();c.moveTo(0,0);c.lineTo(165,-100);c.stroke();c.restore();}
   const z=SCENE_GEOMETRY.zone;c.strokeStyle='#fff9e3bb';c.lineWidth=3;c.strokeRect(z.x-z.rx,z.y-z.ry,z.rx*2,z.ry*2);const x=z.x+s.aim.x*z.rx,y=z.y-s.aim.y*z.ry;
   c.strokeStyle='#fffef0';c.lineWidth=3;c.beginPath();c.arc(x,y,29,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(x-39,y);c.lineTo(x-18,y);c.moveTo(x+18,y);c.lineTo(x+39,y);c.moveTo(x,y-39);c.lineTo(x,y-18);c.moveTo(x,y+18);c.lineTo(x,y+39);c.stroke();
@@ -598,6 +648,7 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
   for(const {p,q,runner} of actors){
    const controlled=selected&&p.id===selected.id;
    const name=(controlled?'YOU · ':'')+(p.name??s.runnerNames?.[p.id]??'Runner');
+   if(panorama&&!controlled&&!runner&&!s.canThrow&&s.moveEnabled)continue;
    const label=name+(p.fieldAction&&!poses.has(p.id)?' · '+p.fieldAction.kind.toUpperCase():'');
    const crowded=actors.some(other=>other.runner!==runner&&Math.abs(other.q.x-q.x)<26*guideUnit&&Math.abs(other.q.y-q.y)<34*guideUnit);
    const labelX=crowded?q.x+(runner?-16:16)*guideUnit:q.x;
@@ -717,6 +768,7 @@ export function createSceneRenderer(canvas,mapCanvas=null){const c=canvas.getCon
    c.drawImage(park,(src[ix-1]-parkLeft)/cover,(520-parkTop)/cover,(src[ix]-src[ix-1])/cover,84/cover,
     dst[ix-1],509,dst[ix]-dst[ix-1],106);
   }
+  extendStadium(park,true);
   const plate=defensiveHomePlate();c.beginPath();c.moveTo(...plate[0]);for(const p of plate.slice(1))c.lineTo(...p);c.closePath();c.fillStyle='#f2efe6';c.fill();c.strokeStyle='#91795e';c.lineWidth=2;c.stroke();
   const catcher=pitchingActorPose(catcherPose(s.catcherId,catcherAction(s)),'catcher'),frame=defensiveBatterFrame(s),batter=defenseBatterPose(s.batterId,s.batterHand,frame);
   const paint=p=>{const img=p&&art[p.asset];if(!img)return false;const k=img.naturalWidth/p.sourceWidth;sprite(img,p.rect.map(n=>n*k),p.anchor.map(n=>n*k),p.world,p.scale/k);return true;};

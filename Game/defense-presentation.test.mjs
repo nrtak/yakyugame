@@ -8,6 +8,32 @@ import {catcherFieldPose} from './opposing-art.mjs';
 import {TEAMS} from './rosters.mjs';
 import {DEFENSE_SPOTS} from './defense-play.mjs';
 
+test('batting panorama follows the venue while handedness and aim stay on the live canvas',async()=>{
+ const previous=globalThis.Image;
+ globalThis.Image=class {constructor(){this.naturalWidth=1536;this.naturalHeight=1024;}set src(url){this.url=url;queueMicrotask(()=>this.onload());}};
+ try{
+  let builds=0;
+  const context=props=>new Proxy(props,{get:(o,k)=>o[k]??(()=>{})});
+  const ctx=context({}),bg=context({clearRect(){builds++;}});
+  const field={dataset:{},getContext:()=>ctx,getBoundingClientRect:()=>({left:80,top:50,width:600,height:360})};
+  const renderer=createSceneRenderer(field,null,{getContext:()=>bg});
+  await renderer.ready;
+  const game=new DeviceGame();game.start();
+  const s=game.sceneState();
+  await renderer.prepareVenue('navy-stars');
+  renderer.draw({...s,homeTeamId:'navy-stars',batterHand:'R'});
+  assert.equal(field.dataset.bats,'R');
+  await renderer.prepareBatter('navy-stars-dylan','L');
+  renderer.draw({...s,homeTeamId:'navy-stars',batterId:'navy-stars-dylan',batterHand:'L'});
+  assert.equal(field.dataset.bats,'L');
+  assert.equal(builds,1);
+  assert.deepEqual(renderer.point({clientX:380,clientY:230}),{x:800,y:480});
+  await renderer.prepareVenue('coral-club');
+  renderer.draw({...s,homeTeamId:'coral-club'});
+  assert.equal(builds,2);
+ }finally{globalThis.Image=previous;}
+});
+
 test('both teams keep nine field locations and their own figures through pitch and field cameras',async()=>{
  const previous=globalThis.Image,images=[],dots=[];
  globalThis.Image=class {constructor(){this.naturalWidth=1536;this.naturalHeight=1024;}set src(url){this.url=url;queueMicrotask(()=>this.onload());}};
