@@ -1,7 +1,33 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {tipForGame,defenseFeedback} from './game-help.mjs';
+import {tipForGame,controlGuide,defenseFeedback} from './game-help.mjs';
+import {DeviceGame} from './device-game.mjs';
 import {GroundDefense} from './defense-play.mjs';
 import {createProfileStore} from './player-profiles.mjs';
+test('one pregame guide covers every role, starts with the player’s side and respects completed tips',()=>{
+ for(const userBatting of [true,false]){
+  const game={phase:'menu',userBatting};
+  const roles=controlGuide(game,[]);
+  assert.equal(roles[0],userBatting?'batting':'pitching');
+  assert.deepEqual([...roles].sort(),['batting','fielding','pitching']);
+  assert.deepEqual(controlGuide(game,['batting']),roles);
+  assert.equal(controlGuide(game,roles),null);
+ }
+});
+test('automatic tips cannot interrupt a pitch, a change of sides or a fielding play',()=>{
+ for(const phase of ['pitch-ready','windup','flight','contact','field','steal','review','final']){
+  for(const userBatting of [true,false])assert.equal(controlGuide({phase,userBatting},[]),null);
+ }
+});
+test('opening the guide from Pause never advances or unpauses a game',()=>{
+ const game=new DeviceGame();
+ game.start();
+ assert.equal(controlGuide(game,[],{replay:true}),null);
+ game.pause();
+ const phase=game.phase;
+ assert.equal(controlGuide(game,['batting','pitching','fielding'],{replay:true}).length,3);
+ assert.equal(game.phase,phase);
+ assert.ok(game.paused);
+});
 test('tips match the active user role, not the field camera alone',()=>{
  assert.equal(tipForGame({phase:'windup',userBatting:true}),'batting');assert.equal(tipForGame({phase:'pitch-ready',userBatting:false}),'pitching');assert.equal(tipForGame({phase:'field',userBatting:false}),'fielding');assert.equal(tipForGame({phase:'field',userBatting:true}),null);
  for(const phase of ['menu','review','final'])assert.equal(tipForGame({phase,userBatting:true}),null);

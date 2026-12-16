@@ -93,9 +93,7 @@ function ballPosition(p, t) {
 
 function drawBall(p,t,trail=true) {
   if(trail){for(let i=4;i>0;i--){const b=ballPosition(p,Math.max(0,t-i*.025));ellipse(b.x,b.y,b.r*(1-i*.1),b.r*(1-i*.1),`rgba(255,253,237,${.13-i*.02})`);}}
-  const b=ballPosition(p,t);ellipse(b.x+4,b.y+26,b.r*.8,b.r*.22,'#183d4422');ellipse(b.x,b.y,b.r,b.r,'#fffdf2');
-  ctx.beginPath();ctx.arc(b.x-b.r*.5,b.y,b.r*.7,-1,1);ctx.strokeStyle='#c66358';ctx.lineWidth=Math.max(1,b.r*.13);ctx.stroke();
-  ctx.beginPath();ctx.arc(b.x+b.r*.5,b.y,b.r*.7,2.1,4.1);ctx.stroke();
+  const b=ballPosition(p,t);ellipse(b.x+4,b.y+26,b.r*.8,b.r*.22,'#183d4422');ellipse(b.x,b.y,b.r,b.r,'#fff');
 }
 
 function drawAim() {

@@ -1,11 +1,20 @@
 export const PLAY_TIPS={
- batting:{title:'At the plate',steps:[['aim','Drag to aim'],['swing','Tap Swing at contact'],['steal','Choose Steal or Hold']],note:''},
- pitching:{title:'On the mound',steps:[['pitch','Choose your pitch'],['aim','Drag to aim'],['release','Tap Pitch to throw']],note:''},
- fielding:{title:'Make the play',steps:[['chase','Tap a teammate'],['move','Tap grass to move'],['throw','Tap a base to throw']],note:'Your nearest fielder chases automatically. Dive or slide for extra reach.'}
+ batting:{title:'Batting',picture:'swing',steps:['Drag to aim.','Tap Swing as the ball arrives.','Choose Steal or Hold with a runner on base.']},
+ pitching:{title:'Pitching',picture:'release',steps:['Choose a pitch.','Drag to aim.','Tap Pitch to throw.']},
+ fielding:{title:'Fielding',picture:'chase',steps:['Your fielder runs to the ball.','Tap a teammate to switch or the grass to move.','Tap a base to throw.']}
 };
 export function tipForGame(game){
  if(['menu','review','final','steal'].includes(game.phase))return null;
  return game.phase==='field'?(game.userBatting?null:'fielding'):game.userBatting?'batting':'pitching';
+}
+// A new match and a restored checkpoint both wait in the menu until start().
+// Live play can only open the guide by explicit request from Pause.
+export function controlGuide(game,completed,{replay=false}={}){
+ const roles=Object.keys(PLAY_TIPS);
+ if(replay&&!game.paused)return null;
+ if(!replay&&(game.phase!=='menu'||roles.every(role=>completed.includes(role))))return null;
+ const first=tipForGame(game)??(game.userBatting?'batting':'pitching');
+ return [first,...roles.filter(role=>role!==first)];
 }
 export function defenseFeedback(s){
  if(!s)return{possession:'',call:'',tone:''};

@@ -12,7 +12,8 @@ export function sampleFieldControl(clip,s,p){
  const traveled=Math.hypot(p.motion?.x??0,p.motion?.y??0)>1e-7;
  // A late arrival or a turn needs its own animation. Do not replace that gap
  // with a sliding squat or a reversed camera at first glove contact.
- if(traveled&&(p.motionEndAt+clip.settleDuration>start+1e-8||fieldMotionDirection(p.motion)!==key))return null;
+ const planted=p.motionEndAt<=s.clock&&s.ballOwnerId===p.id&&['secured','transfer'].includes(s.phase);
+ if(traveled&&!planted&&(p.motionEndAt+clip.settleDuration>start+1e-8||fieldMotionDirection(p.motion)!==key))return null;
  let action='gather',q;
  if(s.phase==='transfer'&&s.throwFromId===p.id){
   if(s.ballOwnerId!==p.id||!Number.isFinite(s.transferStartAt)||!(s.transferEndAt>s.transferStartAt))return null;

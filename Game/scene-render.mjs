@@ -12,7 +12,7 @@ import {RUNNING_ASSETS,liveRunnerPose,runningArtKeysForDefense,runningArtKeysFor
 import {DEFENSIVE_PITCH_ASSETS,DEFENSIVE_PITCH_CAST,defensivePitcherPose,defensivePitcherFrame,defensivePitcherIdle,defensivePitcherPoint,defensiveRelease,NATIVE_PITCH_ASSETS,pitchFollowThroughTime,PITCH_FINISH_SECONDS} from './pitching-art.mjs';
 import {DEFENSE_BATTING_ASSETS,defenseBatterPose,defenseBatterKeys,defensiveBatterFrame,pitchingViewSwingFit} from './defense-batting-art.mjs';
 import {usesFieldView,fieldPlay} from './field-camera.mjs';
-import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,lineDrivePoint,battedHeightScale,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,poseGround,fieldPoseDefinition} from './live-field-art.mjs';
+import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,lineDrivePoint,battedHeightScale,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,fieldBallRadius,poseGround,fieldPoseDefinition} from './live-field-art.mjs';
 import {FIELD_MOTION_ASSETS,fieldMotionArtKeys,fieldMotionFrameDefinitions} from './field-motion.mjs';
 import {FIELD_CONTROL_ASSETS,fieldControlArtKeys,fieldControlFrameDefinitions} from './field-control-art.mjs';
 import {FIELD_THROW_ASSETS,fieldThrowArtKeys,fieldThrowFrameDefinitions} from './field-throw-art.mjs';
@@ -476,7 +476,12 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
  function batter(frame,id='coral-club-emma',hand='R'){const p=characterBatterPose(id,hand,frame),img=art[p.asset],k=img.naturalWidth/p.sourceWidth;
   sprite(img,p.rect.map(v=>v*k),p.anchor.map(v=>v*k),p.world,p.scale/k);
  }
- function ball(x,y,r){oval(x+2,y+4,r,r,'#14324542');oval(x,y,r,r,'#fffdf2');c.save();c.translate(x,y);c.strokeStyle='#df625d';c.lineWidth=Math.max(1,r*.12);for(const side of [-1,1]){c.beginPath();c.arc(side*r*.8,0,r*.7,side<0?-.9:2.2,side<0?.9:4.1);c.stroke();}c.restore();}
+ function ball(x,y,r){
+  // At field scale the ball is only a few pixels wide. Keep its center clear.
+  const edge=Math.min(1.25,r*.16);
+  oval(x,y+edge,r+edge,r+edge,'#102d485c');
+  oval(x,y,r,r,'#fff');
+ }
  function paintFieldPark(view){
   const turf=art.fieldPark,left=view.x,right=left+view.width,top=view.y,bottom=top+view.height;
   // Continue a clean patch of the park's own grass into foul territory.
@@ -645,7 +650,19 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    }
   }
   const actors=[...s.players.map(p=>({p,q:fieldProject(p.point)})),...s.runners.filter(r=>!r.out||Number.isFinite(r.taggedAt)&&s.clock-r.taggedAt<.45).map(r=>({p:r,q:fieldProject(r.point),runner:true}))].sort((a,b)=>a.q.y-b.q.y);
-  for(const {p,q,runner} of actors){
+  // In close catch views a backup's feet or cap can be all that enters the
+  // frame. Fade those fragments at the edge without hiding a play at a base.
+  const catcher=actors.find(a=>a.p.id===s.fielderId);
+  if(catcher&&s.followAction&&poses.get(s.fielderId)?.action==='catch'&&!s.throwFromId){
+   for(const actor of actors){
+    if(actor===catcher||actor.runner||actor.p.id===s.activeFielderId||actor.p.id===s.ballOwnerId)continue;
+    const {x,y}=actor.q;
+    const clearance=Math.min(y-camera.y-75,camera.y+camera.height-y+18);
+    actor.visibility=clamp(clearance/45,0,1);
+   }
+  }
+  for(const {p,q,runner,visibility=1} of actors){
+   if(visibility<.75)continue;
    const controlled=selected&&p.id===selected.id;
    const name=(controlled?'YOU · ':'')+(p.name??s.runnerNames?.[p.id]??'Runner');
    if(panorama&&!controlled&&!runner&&!s.canThrow&&s.moveEnabled)continue;
@@ -657,7 +674,9 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102c40';c.strokeText(label,labelX,labelY);
    c.fillStyle=controlled?'#b6f8ff':'#fff';c.fillText(label,labelX,labelY);c.textAlign='start';
   }
-  for(const {p,q,runner}of actors){
+  for(const {p,q,runner,visibility=1}of actors){
+   if(!visibility)continue;
+   if(visibility<1){c.save();c.globalAlpha*=visibility;}
    const pose=runner?liveRunnerPose(s,p):poses.get(p.id);oval(q.x,q.y,18,5,'#153a3e35');
    if(pose&&art[fieldPoseDefinition(pose).asset]){const a=fieldPoseDefinition(pose),k=art[a.asset].naturalWidth/(a.sourceWidth??1536),foot=poseGround(pose,p);sprite(art[a.asset],a.rect.map(n=>n*k),a.anchor.map(n=>n*k),[foot.x,foot.y],(a.scale??LIVE_FIELD_SCALE)/k,a.mask?.map(p=>p.map(n=>n*k)));}
    // A neutral position figure can identify the fielder without owning the ball.
@@ -681,6 +700,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
     c.fillStyle='white';c.font='bold 10px system-ui';c.textAlign='center';
     c.fillText(runner?'R':p.position,0,4);c.restore();
    }
+   if(visibility<1)c.restore();
   }
   if(freeContact&&!s.reducedMotion&&s.clock>0){
    // Sample elapsed flight in field coordinates so the streak stays on the
@@ -701,7 +721,11 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    c.restore();
   }
   const ballInCatchersMitt=s.tagUpRunnerId&&s.throwToId&&s.ballOwnerId===s.throwToId;
-  if(!ballInCatchersMitt&&!fieldBallIsPainted(s,poses))ball(b.x,b.y,freeContact?Math.max(4.5,3.4*guideUnit):4.5);if(s.tagPoint){const tag=fieldProject(s.tagPoint);c.strokeStyle='#ffd461';c.lineWidth=3;c.beginPath();c.arc(tag.x,tag.y,18,0,Math.PI*2);c.stroke();}c.restore();
+  if(!ballInCatchersMitt&&!fieldBallIsPainted(s,poses)){
+   const trackingRadius=freeContact?Math.max(4.5,3.4*guideUnit):4.5;
+   ball(b.x,b.y,fieldBallRadius(s,poses,b,trackingRadius));
+  }
+  if(s.tagPoint){const tag=fieldProject(s.tagPoint);c.strokeStyle='#ffd461';c.lineWidth=3;c.beginPath();c.arc(tag.x,tag.y,18,0,Math.PI*2);c.stroke();}c.restore();
   if(s.call&&s.showCall!==false){c.fillStyle='#153a4bed';c.fillRect(40,140,360,65);c.fillStyle='white';c.font='bold 30px system-ui';c.textAlign='center';c.fillText(s.call==='homerun'?'HOME RUN':s.airCatch?'CAUGHT · OUT':s.playType==='doubleplay'?'DOUBLE PLAY':s.playType==='tripleplay'?'TRIPLE PLAY':s.call==='out'?'OUT':s.call==='safe'?'SAFE':s.canTag?'TAG RUNNER':'NO FORCE',220,184);c.textAlign='start';}
   if(s.showReviewNotice!==false){c.fillStyle='#153a4bdc';c.fillRect(440,850,720,42);c.fillStyle='white';c.font='20px system-ui';c.textAlign='center';c.fillText('Character views still in progress use named markers',800,878);c.textAlign='start';}
   if(s.reducedMotion)fieldTransitionImage=null;

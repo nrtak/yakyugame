@@ -19,7 +19,18 @@ export class InningController {
  tagRunner(id){return this.pending instanceof GroundDefense?this.pending.tagRunner(id):false;}
  get defenseState(){return this.pending instanceof GroundDefense?this.pending.state:null;}
  step(dt){if(!this.pending)return null;
-  if(this.pending instanceof GroundDefense){this.pending.step(dt);if(!this.pending.finished)return null;const outcome={...this.pending.resolution,...(this.pending.pitchKind?{pitchKind:this.pending.pitchKind}:{})};this.pending=null;return this.pitchResult(outcome);}
+  if(this.pending instanceof GroundDefense){this.pending.step(dt);if(!this.pending.finished)return null;const outcome={...this.pending.resolution,...(this.pending.pitchKind?{pitchKind:this.pending.pitchKind}:{})};// Record the actual glove on a catch or force, including a switched fielder.
+   const play=this.pending;
+   const gloves=outcome.kind==='flyout'?[play.fielder.id]:(outcome.retired??[]).map(out=>
+    out.tag?.holderId??play.throws.find(t=>t.settled&&t.out&&t.runnerId===out.id&&t.base===out.base)?.receiverId
+   ).map(id=>id??null);
+   this.pending=null;
+   const event=this.pitchResult(outcome);
+   if(gloves.some(Boolean)){
+    event.putouts=gloves;
+    this.match.log.at(-1).putouts=[...gloves];
+   }
+   return event;}
   this.pending.clock+=Math.max(0,dt);const f=fieldPlay(this.pending);if(!f.call)return null;
   const kind=f.outcome==='out'?(this.pending.result.flyBall?'flyout':'groundout'):'single';
   this.pending=null;return this.pitchResult({kind});

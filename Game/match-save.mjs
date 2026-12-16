@@ -35,17 +35,17 @@ export function resumeMatchCheckpoint(value){
  return game;
 }
 function saveMode(save){
- return save?.series?'series':save?.cup?'cup':'single';
+ return save?.showcase?'showcase':save?.series?'series':save?.cup?'cup':'single';
 }
 export function createMatchSaveStore(storage){
- const slots={single:Object.create(null),series:Object.create(null),cup:Object.create(null)};
+ const slots={single:Object.create(null),series:Object.create(null),cup:Object.create(null),showcase:Object.create(null)};
  let notice='',writable=true,guest=null;
  try{
   const raw=storage.getItem(MATCH_SAVE_KEY);
   if(raw!==null){
    const parsed=JSON.parse(raw);
    if(raw.length>4000000||parsed?.version!==1||!parsed.saves)throw Error('Unknown saves');
-   const groups=[parsed.saves,parsed.seriesSaves??{},parsed.cupSaves??{}];
+   const groups=[parsed.saves,parsed.seriesSaves??{},parsed.cupSaves??{},parsed.showcaseSaves??{}];
    if(groups.some(group=>Array.isArray(group)||typeof group!=='object'))throw Error('Invalid saves');
    // Older releases stored the last game of any mode in the same profile slot.
    for(const group of groups)for(const [id,save] of Object.entries(group)){
@@ -58,7 +58,7 @@ export function createMatchSaveStore(storage){
  function persist(){
   if(!writable)return;
   try{
-   const raw=JSON.stringify({version:1,saves:slots.single,seriesSaves:slots.series,cupSaves:slots.cup});
+   const raw=JSON.stringify({version:1,saves:slots.single,seriesSaves:slots.series,cupSaves:slots.cup,showcaseSaves:slots.showcase});
    if(raw.length>4000000)throw Error('Storage limit');
    storage.setItem(MATCH_SAVE_KEY,raw);
   }catch{
@@ -76,19 +76,19 @@ export function createMatchSaveStore(storage){
    }
    if(!save||mode&&saveMode(save)!==mode)return null;
    try{
-    if(typeof save.runId!=='string'||!save.runId||typeof save.series!=='boolean'||(save.cup!==undefined&&typeof save.cup!=='boolean')||(save.cup&&save.series))throw Error('Invalid saved game');
+    if(typeof save.runId!=='string'||!save.runId||typeof save.series!=='boolean'||(save.cup!==undefined&&typeof save.cup!=='boolean')||(save.cup&&save.series)||(save.showcase!==undefined&&(typeof save.showcase!=='string'||!save.showcase||save.series||save.cup)))throw Error('Invalid saved game');
     resumeMatchCheckpoint(save.checkpoint);
     return clone(save);
    }catch{
     notice='This saved game is unavailable. You can start a new game.';return null;
    }
   },
-  save(profileId,{runId,series=false,cup=false,game}){
+  save(profileId,{runId,series=false,cup=false,showcase=null,game}){
    const checkpoint=captureMatchCheckpoint(game);
    if(!checkpoint)return false;
    if(typeof runId!=='string'||!runId)throw Error('Match ID required');
-   if(typeof series!=='boolean'||typeof cup!=='boolean'||series&&cup)throw Error('Invalid competition save');
-   const value={runId,series,...(cup?{cup:true}:{}),checkpoint,savedAt:Date.now()};
+   if(typeof series!=='boolean'||typeof cup!=='boolean'||series&&cup||showcase!==null&&(typeof showcase!=='string'||!showcase||series||cup))throw Error('Invalid competition save');
+   const value={runId,series,...(showcase?{showcase}:{}),...(cup?{cup:true}:{}),checkpoint,savedAt:Date.now()};
    if(profileId){slots[saveMode(value)][profileId]=value;persist();}
    else guest=value;
    return true;

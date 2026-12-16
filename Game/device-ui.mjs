@@ -5,13 +5,13 @@ import {createSceneRenderer,pitchPosition,STADIUM_ART,SCENE_ASSETS,characterBatt
 import {TEAMS,playerById,venueName} from './rosters.mjs';
 import {createProfileStore,completedMatchRecord,newGameId} from './player-profiles.mjs';
 import {gameControls} from './game-controls.mjs';
-import {PLAY_TIPS,tipForGame,defenseFeedback} from './game-help.mjs';
+import {PLAY_TIPS,controlGuide,defenseFeedback} from './game-help.mjs';
 import {createMatchSaveStore,resumeMatchCheckpoint} from './match-save.mjs';
 import {seriesFixture} from './tournament-progress.mjs';
 import {cupFixture} from './club-cup.mjs';
 import {createStorySpotlightUI} from './story-spotlight-ui.mjs';
 import {createStoryUI} from './story-ui.mjs';
-import {storyChapter,storyMatchSeed,storyFocusProgress,STORY_FOCUSES} from './rivalry-story.mjs';
+import {storyChapter,storyMatchSeed,storyFocusProgress,storyGameSummary,chapterReaction} from './rivalry-story.mjs';
 import {createCompetitionUI} from './competition-ui.mjs';
 import {createFieldingPracticeUI} from './fielding-practice-ui.mjs';
 import {GamePacing,automaticPitchDelay} from './game-pacing.mjs';
@@ -40,13 +40,13 @@ function clearPlayEffects(){
 }
 let game=new DeviceGame({manualFielding:true}),loaded=false,last=performance.now(),drag=null,lastField=null,shown='',uiSignature='',preparing=false,loadEpoch=0,loadError='',menuPage='home',settingsReturn='home',matchProfileId=null,matchRunId=null,matchSeries=false,matchCup=false,activeTip=null;
 let practice=null,practiceProfileId=null,practiceRunId=null;
-let matchStory=false,recordedMatch=null;
+let matchStory=false,showcaseId=null,chapterNumber=1,storyLine=null,recordedMatch=null;
 let fieldPointer=null,fieldStick={x:0,y:0};const fieldKeys=new Set();
 const competitions=createCompetitionUI({profiles,renderer,overlay,showMenu,home,update});
 const fieldingPractice=createFieldingPracticeUI({renderer,defenseControls,overlay,showMenu,home,update,reducedMotion:()=>reduceEffects||motionPreference.matches,onStart(){pacing.clear();$('game-start').hidden=true;clearPlayEffects();$('effects-layer').getContext('2d').clearRect(0,0,1600,960);drag=null;last=performance.now();}});
 const storySpotlight=createStorySpotlightUI({profiles,renderer,defenseControls,overlay,update,reducedMotion:()=>reduceEffects||motionPreference.matches,onStart(){pacing.clear();$('game-start').hidden=true;clearPlayEffects();activeTip=null;drag=null;last=performance.now();},onReturn(){home();storyUI.open();}});
 const activity=()=>fieldingPractice.activity??storySpotlight.activity??competitions.activity??practice;
-const storyUI=createStoryUI({profiles,showMenu,showProfiles,startSpotlight:()=>storySpotlight.start(),portraits:Object.fromEntries(['coral-club-emma','coral-club-mia','navy-stars-ryan','navy-stars-mia'].map(id=>[playerById(id).name,SCENE_ASSETS[characterBatterPose(id,playerById(id).bats,0).asset]])),savedGame:()=>savedMatch('series'),continueSaved:()=>resumeSavedGame('series'),continueSeries(){ $('play-mode').value='series';showMenu('menu');},async launch(){$('play-mode').value='series';refreshProfile();await begin();if(loadError)throw Error(loadError);}});
+const storyUI=createStoryUI({profiles,showMenu,showProfiles,startSpotlight:()=>storySpotlight.start(),portraits:Object.fromEntries(TEAMS.flatMap(t=>t.players.map(p=>p.id)).map(id=>[playerById(id).name,SCENE_ASSETS[characterBatterPose(id,playerById(id).bats,0).asset]])),launchShowcase:beginShowcase,showcaseSaved:()=>savedMatch('showcase'),savedGame:()=>savedMatch('series'),continueSaved:()=>resumeSavedGame('series'),continueSeries(){ $('play-mode').value='series';showMenu('menu');},async launch(){$('play-mode').value='series';refreshProfile();await begin();if(loadError)throw Error(loadError);}});
 for(const p of PRACTICE_CAPTAINS){const o=document.createElement('option');o.value=p.id;o.textContent=p.team+' · '+p.name+' · '+p.bats+' BAT';$('practice-captain').append(o);}
 function overlay(which){
  if(which==='paused'&&$('paused').hidden){
@@ -70,6 +70,10 @@ function overlay(which){
 function savedMatch(mode){
  const profile=profiles.current,save=matchSaves.read(profile.id,mode);
  if(!save||mode==='single')return save;
+ if(mode==='showcase'){
+  const series=profile.progression.activeSeries,options=save.checkpoint.settings;
+  return series?.story&&series.status==='complete'&&!series.story.showcase&&series.id===save.showcase&&options.teamId===series.userTeamId&&options.homeTeamId===series.winnerId&&options.innings===1?save:null;
+ }
  const competition=mode==='series'?profile.progression.activeSeries:profile.progression.activeCup;
  return competition?.pendingMatchId===save.runId?save:null;
 }
@@ -145,7 +149,7 @@ function showRecords(){
  for(const [label,value]of [['Games',r.games],['Wins',r.wins],['Losses',r.losses],['Draws',r.draws],['Runs',r.runs],['Hits',r.hits],['Pitching strikeouts',r.strikeouts],['Series titles',p.progression.seriesHistory.filter(s=>s.winnerId===s.userTeamId).length],['Cup titles',p.progression.cupHistory.filter(c=>c.winnerId===c.config.userTeamId).length],['Derbies',r.derbies],['Derby titles',r.derbyTitles],['Derby home runs',r.derbyHomeRuns],['Longest Derby HR',r.longestHomeRun+' ft'],['Batting best',r.practice.batting]])list.append(statCell(label,value));
  $('records-note').textContent=p.id?'Your completed game totals are saved on this device.':'Create a player profile to keep your records. Guest games are not saved.';showMenu('records-page');
 }
-function home(){$('effects-layer').getContext('2d').clearRect(0,0,1600,960);clearFieldMovement();$('play-mode').value='single';matchStory=false;pacing.clear();$('game-start').hidden=true;defenseControls.reset();storySpotlight.stop();fieldingPractice.stop();competitions.stop();loadEpoch++;practice=null;preparing=false;loadError='';clearPlayEffects();lastPresentedEvent=null;activeTip=null;game.reset();lastField=null;drag=null;menuPage='home';refreshProfile();uiSignature='';update();}
+function home(){$('effects-layer').getContext('2d').clearRect(0,0,1600,960);clearFieldMovement();$('play-mode').value='single';matchStory=false;showcaseId=null;storyLine=null;pacing.clear();$('game-start').hidden=true;defenseControls.reset();storySpotlight.stop();fieldingPractice.stop();competitions.stop();loadEpoch++;practice=null;preparing=false;loadError='';clearPlayEffects();lastPresentedEvent=null;activeTip=null;game.reset();lastField=null;drag=null;menuPage='home';refreshProfile();uiSignature='';update();}
 refreshProfile();
 function dot(x,y,r,color){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
 function label(text,x,y,size=22,color='#173747'){ctx.font=`bold ${size}px system-ui`;ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,x,y);ctx.textAlign='start';}
@@ -177,6 +181,10 @@ function results(){
  if(matchSeries){const progress=profiles.recordSeriesMatch(matchProfileId,{matchId:matchRunId,teamIds:m.teamIds,score:m.score,over:m.over,...(matchStory?{storyMatch:m}:{})}),s=progress.activeSeries,fixture=seriesFixture(s);
   $('series-result').textContent=s.status==='complete'?TEAMS.find(t=>t.id===s.winnerId).name+' wins the series!':s.teamIds.map((id,i)=>TEAMS.find(t=>t.id===id).short+' '+fixture.wins[i]).join(' · ')+(m.winner===null?' · Draw: replay this game.':' · Next game ready.');
   $('again').textContent=s.status==='complete'?'Start New Series':'Next Series Game';if(matchStory){storyUI.results(s);$('again').textContent=s.status==='complete'?'Return to Story':'Next Chapter';}
+ }else if(showcaseId){
+  const p=profiles.recordShowcase(matchProfileId,{seriesId:showcaseId,matchId:matchRunId,match:m});
+  storyUI.showcaseResults(p.activeSeries,storyGameSummary(m,game.teamId,matchRunId));
+  $('again').textContent='Return to Story';
  }else $('again').textContent='Play Again';
  if(matchCup){const progress=profiles.recordCupMatch(matchProfileId,{matchId:matchRunId,teamIds:m.teamIds,score:m.score,over:m.over}),c=progress.activeCup;$('series-result').hidden=false;$('series-result').textContent=c.over?(TEAMS.find(t=>t.id===c.winnerId).name+' wins the Cup!'+(c.winnerId===c.config.userTeamId?' Pennant Away and Control Lab earned.':'')):m.winner===null?'Draw · Replay this Cup round.':cupFixture(c).roundLabel+' is next!';$('again').textContent=c.over?'Start New Cup':'Next Cup Game';}
  const table=document.createElement('table'),head=document.createElement('tr');for(const t of ['Player','AB','H','R','RBI']){const th=document.createElement('th');th.textContent=t;head.append(th);}table.append(head);
@@ -185,20 +193,31 @@ function results(){
  recordedMatch=m;
  refreshProfile();
 }
-function openTip(role){
- activeTip=role;game.pause();drag=null;
- const help=PLAY_TIPS[role];
- $('tip-title').textContent=help.title;
- $('tip-note').textContent=help.note;
- $('tip-note').hidden=!help.note;
- $('tip-steps').replaceChildren(...help.steps.map(([kind,caption])=>{
-  const item=document.createElement('li'),picture=document.createElement('span'),label=document.createElement('strong');
-  picture.className='tip-picture tip-'+kind;
+function openGuide({replay=false,resumed=false}={}){
+ const roles=controlGuide(game,profiles.current.tutorials,{replay});
+ if(!roles)return false;
+ activeTip={roles,replay,resumed};
+ $('tip-role').textContent=replay?'Paused':(resumed?'Resuming · ':'Up first · ')+PLAY_TIPS[roles[0]].title;
+ $('tip-continue').textContent=replay?'Back to pause':resumed?'Resume game':'Play ball';
+ $('tip-steps').replaceChildren(...roles.map(role=>{
+  const help=PLAY_TIPS[role],item=document.createElement('li'),picture=document.createElement('span'),label=document.createElement('strong');
+  picture.className='tip-picture tip-'+help.picture;
   picture.setAttribute('aria-hidden','true');
-  label.textContent=caption;
+  label.textContent=help.title;
   item.append(picture,label);
+  for(const caption of help.steps){
+   const step=document.createElement('p');
+   step.textContent=caption;
+   item.append(step);
+  }
   return item;
  }));
+ return true;
+}
+function startPreparedGame(resumed){
+ game.start();
+ pacing.begin({resumed});
+ last=performance.now();
 }
 function renderSwingCue(result,aim,pitch){
  const cue=$('swing-cue'),why=result?.missCue;
@@ -217,16 +236,19 @@ function update(){
  if(storySpotlight.activity){storySpotlight.update();return;}
  if(competitions.activity){competitions.update();return;}
  if(practice){updatePractice();return;}
- const tip=tipForGame(game);if(tip&&!pacing.active&&!preparing&&!game.paused&&!activeTip&&!profiles.current.tutorials.includes(tip))openTip(tip);
  const m=game.match,field=['field','steal'].includes(game.phase),fieldView=field||game.phase==='review'&&!!lastField,s=game.defense;
  const signature=JSON.stringify([pacing.active,menuPage,preparing,loadError,activeTip,game.phase,game.stealIntent,game.steal?.runnerId,game.paused,game.userBatting,game.swingAt!==null,game.pitchKind,game.batter.id,game.pitcher.id,m.score,m.inning,m.half,m.balls,m.strikes,m.outs,m.over,s?.phase,s?.possession,s?.call,s?.ballOwnerId,s?.throwToId,s?.target,s?.canThrow,s?.activeFielderId,s?.moveEnabled,s?.trackingTarget,s?.canFieldAction,s?.canTag,s?.tagPending,s?.recommendation,s?.playOuts,s?.flightType,s?.sendHomeAvailable,s?.tagUpRunnerId,s?.throwOptions?.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available]),game.event?.title,game.event?.detail]);
  if(signature===uiSignature)return;uiSignature=signature;
  if(m.over&&recordedMatch!==m)results();
- if(!m.over&&!preparing&&matchRunId&&!['menu','final'].includes(game.phase))matchSaves.save(matchProfileId,{runId:matchRunId,series:matchSeries,cup:matchCup,game});
+ if(!m.over&&!preparing&&matchRunId&&!['menu','final'].includes(game.phase))matchSaves.save(matchProfileId,{runId:matchRunId,series:matchSeries,cup:matchCup,showcase:showcaseId,game});
  $('resume-saved').disabled=!loaded||preparing;
  // The game has already captured these choices when its artwork begins loading.
  for(const id of ['team-choices','side-choices','inning-choices'])$(id).inert=preparing;
- if(game.event&&game.event!==lastPresentedEvent){lastPresentedEvent=game.event;const kind=effectForEvent(game.event),key='play-'+m.pitchNumber;
+ if(game.phase!=='review')storyLine=null;
+ if(game.event&&game.event!==lastPresentedEvent){
+  storyLine=(matchStory||showcaseId)&&game.phase==='review'?chapterReaction(m,game.teamId,chapterNumber):null;
+  if(storyLine&&game.event.halfEnded&&m.over&&game.event.runs===0&&m.winner!==null&&m.teamIds[m.winner]!==game.teamId)storyLine=null;
+  lastPresentedEvent=game.event;const kind=effectForEvent(game.event),key='play-'+m.pitchNumber;
   if(kind)effects.play(kind,{key});else if(game.event.atBatEnded&&!game.event.halfEnded&&(m.pitchNumber+game.seed)%5===0)effects.play('crowd',{key});
  }
  const teams=game.teams;
@@ -239,25 +261,31 @@ function update(){
  const displayInning=game.phase==='review'&&game.atBat?game.atBat:m;
  $('half').textContent=m.over?'FINAL':(displayInning.half===0?'TOP':'BOT')+' '+displayInning.inning;
  renderMatchCount($('count'),game);
- const storySeries=matchStory?profiles.current.progression.activeSeries:null;$('story-pause').hidden=!storySeries;$('story-pause').textContent=storySeries?'Story: '+storyChapter(storySeries).title+' · '+storyChapter(storySeries).ownWins+'–'+storyChapter(storySeries).rivalWins+' · First to two wins · '+(()=>{const f=storyFocusProgress(game.match,game.teamId,storySeries.story.focus??'contact');return f.title+': '+Math.min(f.value,f.target)+'/'+f.target;})():'';
+ const storySeries=matchStory?profiles.current.progression.activeSeries:null;
+ const goal=storySeries?storyFocusProgress(m,game.teamId,storySeries.story.focus??'contact',chapterNumber):null;
+ $('story-pause').hidden=!storySeries;$('story-pause').textContent=storySeries?'Story: '+storyChapter(storySeries).title+' · '+storyChapter(storySeries).ownWins+'–'+storyChapter(storySeries).rivalWins+' · First to two wins · '+(()=>{const f=goal;return f.title+': '+Math.min(f.value,f.target)+'/'+f.target;})():'';
  const controls=gameControls(game,s),starting=pacing.active;
  $('send-home').hidden=!(game.phase==='field'&&game.userBatting&&s?.sendHomeAvailable&&!game.paused);
- renderSwingCue(game.phase==='review'&&game.atBat?.userBatting&&!game.paused?game.contact:null,game.aim,game.pitch);renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=matchStory&&!pacing.changeSides?'Chapter goal: '+STORY_FOCUSES[storySeries.story.focus??'contact'].detail:game.userBatting?'Batting · Swing as the ball arrives':'Pitching · Choose a pitch, aim, then throw';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').disabled=!controls.actionEnabled||starting||preparing;
+ renderSwingCue(game.phase==='review'&&game.atBat?.userBatting&&!game.paused?game.contact:null,game.aim,game.pitch);renderSteals();$('game-start').hidden=!starting||game.paused;$('game-start-title').textContent=pacing.resumed?'GAME RESUMED':pacing.changeSides?'CHANGE SIDES':showcaseId?'OPENING DAY':matchStory?'CHAPTER '+chapterNumber:'PLAY BALL!';$('game-start-matchup').textContent=teams[0].name+' vs. '+teams[1].name;$('game-start-role').textContent=goal&&!pacing.changeSides?goal.detail:showcaseId&&!pacing.changeSides?'One inning at '+venueName(teams[1]):game.userBatting?'Batting · Swing as the ball arrives':'Pitching · Choose a pitch, aim, then throw';$('pause').disabled=['menu','final'].includes(game.phase);$('pad').hidden=!controls.aimVisible;$('pad').setAttribute('aria-disabled',String(!controls.aimEnabled||starting||preparing));$('action').hidden=!controls.actionVisible;$('action').querySelector('b').textContent=controls.actionLabel;$('action').querySelector('small').textContent=controls.actionDetail;$('action').disabled=!controls.actionEnabled||starting||preparing;
  $('pitches').hidden=!controls.pitchesVisible;
  $('phase-label').hidden=['menu','final'].includes(game.phase);$('phase-label').textContent=controls.heading;$('control-hint').hidden=['menu','final','review'].includes(game.phase);$('control-hint').textContent=controls.hint;$('game').dataset.playMode=fieldView?'field':game.userBatting?'bat':'pitch';
  if(game.phase==='field'&&!game.userBatting&&!s?.tagUpRunnerId){
   const player=s?.players.find(p=>p.id===(s.moveEnabled?s.activeFielderId:s.ballOwnerId));
   if(player){
    const position=document.createElement('span');position.className='field-position';position.textContent=player.position;
-   $('phase-label').replaceChildren(position,' '+player.name);
+   $('phase-label').replaceChildren(position,' '+player.name+(goal?.actorId===player.id&&!goal.complete?' ★':''));
   }
  }
  const pitchPanel=$('pitches');if(pitchPanel.dataset.pitcher!==game.pitcher.id){pitchPanel.dataset.pitcher=game.pitcher.id;pitchPanel.replaceChildren(...game.repertoire.map(kind=>{const b=document.createElement('button');b.dataset.pitch=kind;b.textContent=PITCH_TYPES[kind].name;b.title=PITCH_TYPES[kind].hint;return b;}));}
- if(matchStory&&!starting&&game.phase==='review'){const f=storyFocusProgress(game.match,game.teamId,profiles.current.progression.activeSeries.story.focus??'contact');$('control-hint').hidden=false;$('control-hint').textContent=(f.complete?'✓ Chapter goal earned · ':'Chapter goal · ')+f.short+' '+Math.min(f.value,f.target)+'/'+f.target;}
+ if(matchStory&&!starting&&game.phase==='review'){const f=goal;$('control-hint').hidden=false;$('control-hint').textContent=(f.complete?'✓ Chapter goal earned · ':'Chapter goal · ')+f.short+' '+Math.min(f.value,f.target)+'/'+f.target;}
  for(const p of document.querySelectorAll('[data-pitch]')){p.setAttribute('aria-pressed',String(p.dataset.pitch===game.pitchKind));p.disabled=game.paused||starting||preparing;}
  defenseControls.render(controls,s,{active:field});$('move-pad').hidden=!controls.moveVisible;$('move-pad').setAttribute('aria-disabled',String(!controls.moveEnabled));if(!controls.moveEnabled)clearFieldMovement();
  $('next').disabled=preparing;$('start').disabled=!loaded||preparing;$('start').textContent=preparing?'Getting players ready…':loadError?'Try Again':$('play-mode').value!=='single'&&!profiles.current.id?'Choose player':$('play-mode').value==='cup'?(profiles.current.progression.activeCup&&!profiles.current.progression.activeCup.over?'Resume Club Cup':'Start Club Cup'):$('play-mode').value==='series'?(profiles.current.progression.activeSeries?.status==='active'?'Resume Series':'Start series'):$('menu').dataset.hasSave==='true'?'New game':'Play ball';$('next').hidden=game.phase!=='review'||automaticPitchDelay(game)!==null&&!loadError;$('next').textContent=loadError?'Retry next pitch':m.over?'See Results →':game.event?.halfEnded?'Change Sides →':'Next Pitch →';
  let message=game.batter.name+' · '+game.batter.bats+' BAT vs '+game.pitcher.name+' · '+game.pitcher.throws+'HP';
+ if(!goal?.complete&&goal?.actorId===game.batter.id&&game.userBatting&&game.phase==='windup')message='★ '+goal.short+' · Reach base';
+ if(game.phase==='pitch-ready'&&goal?.id==='featured'&&!goal.complete&&chapterNumber>=2&&m.strikes===2){
+  $('control-hint').textContent='★ '+goal.short+' · One strike to go';
+ }
  if(game.phase==='steal'){message=game.steal.name+' is stealing '+(game.steal.to===2?'second':'third')+' · Watch the catcher’s throw';}else if(game.phase==='field'){const owner=s?.players.find(p=>p.id===s.ballOwnerId),receiver=s?.players.find(p=>p.id===s.throwToId);message=s?.moveEnabled?controls.hint:s?.tagPending?'Ready to tag · Waiting for the runner':s?.canTag&&!game.userBatting?'Tap Tag Runner · A tag is needed for this out':s?.canThrow?(owner?.name??'Fielder')+' has the ball · '+(game.userBatting?'Defense choosing a throw':'Tap a base'+(s.playOuts?' for another out':'')):s?.phase==='airborne'?s.flightType+' · Tracking the ball':s?.phase==='caught'?owner.name+' makes the catch · Runners hold':s?.phase==='homerun'?'Over the fence · Home run':s?.phase==='approach'?'Ball in play · '+s.players.find(p=>p.id===s.fielderId)?.name+' is fielding':s?.phase==='carry'?'Touching the bag':s?.phase==='throw'?'Throw to '+s.target+' · '+receiver?.name+' receiving':(owner?.name??'Fielder')+' securing the ball';}
  else if(game.phase==='review'){
   const advancing=automaticPitchDelay(game)!==null;
@@ -289,21 +317,41 @@ async function prepareAndAdvance(start=false,{resumed=false}={}){
  if(preparing||game.paused)return;
  if(!start&&game.phase==='review'&&game.match.over){game.next();loadError='';update();return;}
  const current=game,token=++loadEpoch;preparing=true;loadError='';update();
- try{await Promise.all([renderer.prepareBatter(game.batter.id,game.batter.bats),renderer.prepareVenue(game.homeTeamId),renderer.prepareDefense(game.teams[1-game.match.half].id,{runnerIds:[game.batter.id,...game.match.bases.filter(Boolean)]}),renderer.prepareOpposing(game.batter.id,game.teams[1-game.match.half].players.find(p=>p.position=== 'C').id)]);if(token!==loadEpoch||current!==game||game.paused)return;const changeSides=game.event?.halfEnded;lastField=null;clearPlayEffects();start?game.start():game.next();
-  if(start)pacing.begin({resumed});else if(changeSides&&!game.match.over)pacing.begin({changeSides:true});
+ try{await Promise.all([renderer.prepareBatter(game.batter.id,game.batter.bats),renderer.prepareVenue(game.homeTeamId),renderer.prepareDefense(game.teams[1-game.match.half].id,{runnerIds:[game.batter.id,...game.match.bases.filter(Boolean)]}),renderer.prepareOpposing(game.batter.id,game.teams[1-game.match.half].players.find(p=>p.position=== 'C').id)]);
+  if(token!==loadEpoch||current!==game||game.paused)return;
+  const changeSides=game.event?.halfEnded;
+  lastField=null;clearPlayEffects();
+  if(start){
+   if(!openGuide({resumed}))startPreparedGame(resumed);
+   return;
+  }
+  game.next();
+  if(changeSides&&!game.match.over)pacing.begin({changeSides:true});
   last=performance.now();}
  catch{if(token===loadEpoch)loadError='Character images could not load. Tap again to retry.';}
  finally{if(token===loadEpoch){preparing=false;uiSignature='';update();}}
+}
+async function beginShowcase(){
+ if(!loaded||preparing)return;
+ const s=profiles.current.progression.activeSeries;
+ if(!s?.story||s.status!=='complete'||s.story.showcase)return;
+ if(savedMatch('showcase'))return resumeSavedGame('showcase');
+ lastPresentedEvent=null;lastField=null;storyLine=null;clearPlayEffects();
+ matchProfileId=profiles.current.id;matchRunId=newGameId();
+ matchSeries=matchCup=matchStory=false;showcaseId=s.id;chapterNumber=1;
+ game=new DeviceGame({teamId:s.userTeamId,homeTeamId:s.winnerId,innings:1,seed:newMatchSeed(),manualFielding:true,assisted:$('assistance').value==='on',difficulty:$('difficulty').value});
+ await prepareAndAdvance(true);
+ if(loadError)throw Error(loadError);
 }
 async function begin(){if(!loaded||preparing)return;
  if($('play-mode').value!=='single'&&!profiles.current.id){showProfiles();return;}
  const mode=$('play-mode').value;
  if(mode!=='single'&&savedMatch(mode))return resumeSavedGame(mode);
- lastPresentedEvent=null;clearPlayEffects();matchProfileId=profiles.current.id;matchRunId=newGameId();matchSeries=$('play-mode').value==='series';matchCup=$('play-mode').value==='cup';let options={teamId:$('team').value,homeTeamId:$('home-team').value,innings:Number($('innings').value),seed:newMatchSeed(),manualFielding:true,assisted:$('assistance').value==='on',difficulty:$('difficulty').value};
+ showcaseId=null;storyLine=null;lastPresentedEvent=null;clearPlayEffects();matchProfileId=profiles.current.id;matchRunId=newGameId();matchSeries=$('play-mode').value==='series';matchCup=$('play-mode').value==='cup';let options={teamId:$('team').value,homeTeamId:$('home-team').value,innings:Number($('innings').value),seed:newMatchSeed(),manualFielding:true,assisted:$('assistance').value==='on',difficulty:$('difficulty').value};
  if(matchSeries){try{if(profiles.current.progression.activeSeries?.status!=='active')profiles.startSeries(matchProfileId,{id:newGameId(),teamIds:TEAMS.map(t=>t.id),userTeamId:options.teamId,innings:options.innings});const fixture=profiles.prepareSeriesMatch(matchProfileId,matchRunId);matchRunId=fixture.matchId;options={...options,teamId:fixture.teamId,homeTeamId:fixture.homeTeamId,innings:fixture.innings};}catch(error){loadError=error.message;uiSignature='';update();return;}}
  if(matchCup){try{if(!profiles.current.progression.activeCup||profiles.current.progression.activeCup.over)profiles.startCup(matchProfileId,{id:newGameId(),teamIds:TEAMS.map(t=>t.id),userTeamId:options.teamId,innings:options.innings,seed:211});const fixture=profiles.prepareCupMatch(matchProfileId,matchRunId);matchRunId=fixture.matchId;options={...options,teamId:fixture.teamId,homeTeamId:fixture.homeTeamId,innings:fixture.innings};}catch(error){loadError=error.message;uiSignature='';update();return;}}
- matchStory=matchSeries&&!!profiles.current.progression.activeSeries?.story;if(matchStory)options.seed=storyMatchSeed(profiles.current.progression.activeSeries);game=new DeviceGame(options);await prepareAndAdvance(true);}
-async function resumeSavedGame(mode){if(!loaded||preparing)return;const saved=savedMatch(mode);if(!saved){refreshProfile();return;}game=resumeMatchCheckpoint(saved.checkpoint);game.manualFielding=true;matchProfileId=profiles.current.id;matchRunId=saved.runId;matchSeries=saved.series;matchCup=!!saved.cup;matchStory=matchSeries&&!!profiles.current.progression.activeSeries?.story&&profiles.current.progression.activeSeries.pendingMatchId===matchRunId;$('play-mode').value=matchCup?'cup':matchSeries?'series':'single';lastField=null;activeTip=null;lastPresentedEvent=null;clearPlayEffects();await prepareAndAdvance(true,{resumed:true});}
+ matchStory=matchSeries&&!!profiles.current.progression.activeSeries?.story;if(matchStory){const series=profiles.current.progression.activeSeries;chapterNumber=storyChapter(series).number;options.seed=storyMatchSeed(series);}game=new DeviceGame(options);await prepareAndAdvance(true);}
+async function resumeSavedGame(mode){if(!loaded||preparing)return;const saved=savedMatch(mode);if(!saved){refreshProfile();return;}game=resumeMatchCheckpoint(saved.checkpoint);game.manualFielding=true;matchProfileId=profiles.current.id;matchRunId=saved.runId;matchSeries=saved.series;matchCup=!!saved.cup;showcaseId=saved.showcase??null;storyLine=null;chapterNumber=matchSeries?storyChapter(profiles.current.progression.activeSeries).number:1;matchStory=matchSeries&&!!profiles.current.progression.activeSeries?.story&&profiles.current.progression.activeSeries.pendingMatchId===matchRunId;$('play-mode').value=matchCup?'cup':matchSeries?'series':'single';lastField=null;activeTip=null;lastPresentedEvent=null;clearPlayEffects();await prepareAndAdvance(true,{resumed:true});}
 async function startPractice(){
  if(!loaded||preparing)return;
  const p=PRACTICE_CAPTAINS.find(p=>p.id===$('practice-captain').value),token=++loadEpoch;
@@ -345,8 +393,18 @@ function pause(){
  drag=null;last=performance.now();update();
 }
 window.GameLifecycle={pause};
-function closeTip(skip=false){if(!activeTip)return;profiles.finishTutorial(skip?Object.keys(PLAY_TIPS):[activeTip]);activeTip=null;game.resume();last=performance.now();uiSignature='';update();}
-$('tip-continue').addEventListener('click',()=>closeTip());$('tip-skip').addEventListener('click',()=>closeTip(true));$('replay-tips').addEventListener('click',()=>{profiles.resetTutorials();openTip(tipForGame(game)??(game.viewingBatting?'batting':'pitching'));uiSignature='';update();});
+function closeTip(){
+ if(!activeTip)return;
+ const {roles,replay,resumed}=activeTip;
+ activeTip=null;
+ if(!replay){
+  profiles.finishTutorial(roles);
+  startPreparedGame(resumed);
+ }
+ uiSignature='';update();
+}
+$('tip-continue').addEventListener('click',closeTip);
+$('replay-tips').addEventListener('click',()=>{if(openGuide({replay:true}))update();});
 $('resume-saved').addEventListener('click',()=>resumeSavedGame('single'));
 $('practice-hub').addEventListener('click',()=>showMenu('drills'));
 $('drill-back').addEventListener('click',()=>showMenu('home'));
@@ -354,7 +412,7 @@ $('open-practice').addEventListener('click',()=>{$('practice-error').textContent
  if(preparing){loadEpoch++;preparing=false;$('practice-start').disabled=false;}
  $('practice-error').textContent='';showMenu(setupParents['practice-menu']);
 });$('practice-start').addEventListener('click',startPractice);$('practice-again').addEventListener('click',()=>{practice=null;showMenu('practice-menu');startPractice();});$('practice-home').addEventListener('click',home);
-$('start').addEventListener('click',begin);$('again').addEventListener('click',()=>{if(matchStory){home();storyUI.open();}else begin();});$('pause').addEventListener('click',pause);$('resume').addEventListener('click',()=>{if(activity())activity().paused=false;else game.resume();last=performance.now();update();});$('exit').addEventListener('click',home);$('results-home').addEventListener('click',home);$('next').addEventListener('click',()=>{if(fieldingPractice.activity)fieldingPractice.next();else if(competitions.activity)competitions.startTurn();else if(game.phase==='review')prepareAndAdvance();});
+$('start').addEventListener('click',begin);$('again').addEventListener('click',()=>{if(matchStory||showcaseId){home();storyUI.open();}else begin();});$('pause').addEventListener('click',pause);$('resume').addEventListener('click',()=>{if(activity())activity().paused=false;else game.resume();last=performance.now();update();});$('exit').addEventListener('click',home);$('results-home').addEventListener('click',home);$('next').addEventListener('click',()=>{if(fieldingPractice.activity)fieldingPractice.next();else if(competitions.activity)competitions.startTurn();else if(game.phase==='review')prepareAndAdvance();});
 $('play-ball').addEventListener('click',()=>{$('play-mode').value='single';showMenu('menu');});
 $('matchup-back').addEventListener('click',()=>{
  if(preparing&&game.phase==='menu'){
@@ -448,10 +506,10 @@ function frame(now){
  if(['field','steal'].includes(game.phase))lastField=game.defense;
  if(pacing.step(dt,{paused:game.paused})&&!preparing)game.step(dt);
  if(game.phase==='flight'&&isExceptionalFastball(game.pitch))effects.play('fastball',{key:'fast-'+game.match.pitchNumber});
- const autoDelay=automaticPitchDelay(game);if(autoDelay!==null&&game.clock>=autoDelay&&!preparing&&!game.paused&&!loadError&&!pacing.active)prepareAndAdvance();
+ const autoDelay=automaticPitchDelay(game);if(autoDelay!==null&&game.clock>=(storyLine?Math.max(1.95,autoDelay):autoDelay)&&!preparing&&!game.paused&&!loadError&&!pacing.active)prepareAndAdvance();
  draw();update();effects.step(dt,{paused:game.paused});const effectFrame=effects.frame,reducedMotion=reduceEffects||motionPreference.matches;$('effects-layer').getContext('2d').clearRect(0,0,1600,960);
  if(!reducedMotion&&game.viewingBatting&&game.phase==='flight'&&isExceptionalFastball(game.pitch))drawPitchSpeedTrail($('effects-layer'),Array.from({length:6},(_,i)=>pitchPosition(game.pitch,Math.max(0,game.elapsed-(5-i)*.012),game.renderPitcher.id)));
- const announcement=effectFrame?effectFrame.title+'. '+effectFrame.subtitle:'';if(announcement&&announcement!==announcedEffect){$('effect-announcement').textContent=announcement;announcedEffect=announcement;}
+ const announcement=storyLine&&game.phase==='review'&&!game.paused&&!loadError?(effectFrame?.title&&effectFrame.title!=='CROWD'?effectFrame.title+' · ':'')+storyLine:effectFrame?effectFrame.title+'. '+effectFrame.subtitle:'';if(announcement&&announcement!==announcedEffect){$('effect-announcement').textContent=announcement;announcedEffect=announcement;}
  else if(!announcement&&announcedEffect){$('effect-announcement').textContent='';announcedEffect='';}
  requestAnimationFrame(frame);}
 renderer.ready.then(()=>{

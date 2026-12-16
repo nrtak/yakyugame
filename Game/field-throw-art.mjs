@@ -14,10 +14,17 @@ export function sampleFieldThrow(clip,s,p){
  if(clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0)||p.moving||p.tagging||s.airCatch||s.throwFromId!==p.id||!['transfer','throw','received','complete'].includes(s.phase))return null;
  if(!Number.isFinite(s.transferStartAt)||!(s.transferEndAt>s.transferStartAt)||s.transferEndAt-s.transferStartAt<clip.setupDuration-1e-6)return null;
  const from=s.throwStart??p.point,to=s.throwEnd,origin=s.fieldingOrigin??{x:0,y:0};if(!to)return null;
- const incoming={x:origin.x-from.x,y:origin.y-from.y},outgoing={x:to.x-from.x,y:to.y-from.y},key=fieldMotionDirection(incoming),branch=fieldThrowBranch(incoming,outgoing);if(!branch||!clip.directions[key])return null;
- const traveled=Math.hypot(p.motion?.x??0,p.motion?.y??0)>1e-7;
- if(traveled&&(!Number.isFinite(s.fieldingTouchAt)||!Number.isFinite(p.motionEndAt)||p.motionEndAt+.4>s.fieldingTouchAt-.36+1e-8||fieldMotionDirection(p.motion)!==key))return null;
- const dt=s.clock-s.transferStartAt;
+ const incoming={x:origin.x-from.x,y:origin.y-from.y},outgoing={x:to.x-from.x,y:to.y-from.y};
+ const key=fieldMotionDirection(incoming);
+ if(!clip.directions[key])return null;
+ // Once the feet have stopped, use the committed exchange to turn. A chase
+ // before the pickup should not disable the subsequent overhand throw.
+ if(Number.isFinite(p.motionEndAt)&&p.motionEndAt>s.transferStartAt)return null;
+ const branch=fieldThrowBranch(incoming,outgoing);
+ if(!branch)return null;
+ // The hand must reach its release key exactly at the simulation's release,
+ // including when an individual player has extra time to make the exchange.
+ const dt=s.clock-(s.transferEndAt-clip.setupDuration);
  if(dt<clip.extractDuration){const control=RIG_FIELD_CONTROL_CAST[p.id];return control?sampleFieldControl(control,{...s,transferEndAt:s.transferStartAt+clip.extractDuration},p):null;}
  const elapsed=dt-clip.extractDuration;let action,q;
  if(elapsed<clip.turnDuration){action='turn';q=throwClamp(elapsed/clip.turnDuration);}

@@ -393,7 +393,7 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #overlay .card:not([data-screen=home]) :is(button,select,summary,input):focus-visible{outline:3px solid #197798;outline-offset:2px}
 #overlay .panel-header button:focus-visible{outline-color:#ffdc76}
 #overlay .card :is(#start,#practice-start,#fielding-start,#derby-start,#cup-play,#again,#resume,#tip-continue,#practice-again,#fielding-again,#derby-again,#spotlight-retry,#story-play),#overlay #create-profile button{background:#ffdb70;color:#123245;border:1px solid #c6a653;font-weight:850}
-#overlay .card :is(.record-cell,.collection-grid article,#cup-rounds p,.story-briefing,.story-goal,.story-route div,.instructions){border:1px solid #c8d6ce;border-radius:12px;background-color:#eef3eb;color:#193b47}
+#overlay .card :is(.record-cell,.collection-grid article,#cup-rounds p,.story-briefing,.story-goal,.instructions){border:1px solid #c8d6ce;border-radius:12px;background-color:#eef3eb;color:#193b47}
 #overlay .story-route [data-state=current]{background:#fff0b5;border-color:#cd9d35}
 #overlay .story-route [data-state=complete]{background:#d9efdf}
 #overlay .card:not([data-screen=home]) .hint{color:#4c6669}
@@ -616,12 +616,27 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 @media(max-width:480px){
  #overlay #competitions .competition-actions button{min-height:clamp(110px,calc(25dvh - 46px),190px)!important}
 }
-#overlay .card[data-screen=tutorial]{width:min(92%,700px);background:#f2f7fa}
-#overlay #tutorial{padding:clamp(14px,2.2vw,25px)}
-#tutorial .eyebrow{color:#315975}
-#tutorial #tip-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;margin:12px auto;max-width:none;text-align:center}
-#tip-steps li{padding:0;border:1px solid #bfced7;border-radius:12px;overflow:hidden;background:white}
-#tip-steps li strong{display:block;font-size:clamp(13px,1.7vw,17px);line-height:1.2;padding:8px 4px}
+#overlay .card[data-screen=tutorial]{width:min(100%,900px);background:#f2f7fa}
+#overlay #tutorial{padding:clamp(10px,3dvh,24px);text-align:left;color:#102f4a}
+#tutorial header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#overlay #tutorial h1{margin:0;font:italic 900 clamp(20px,3vw,32px)/1.1 system-ui;letter-spacing:-.04em}
+#tutorial #tip-role{font:800 clamp(12px,1.6vw,17px)/1.15 system-ui;color:#146053}
+#tutorial #tip-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1.2vw,16px);padding:0;margin:clamp(8px,2.5dvh,16px) auto;max-width:none}
+#tip-steps li{padding:0 0 8px;border:1px solid #c9dbe5;border-radius:12px;overflow:hidden;background:white}
+#tip-steps li strong{display:block;font:850 clamp(15px,2vw,21px)/1.15 system-ui;margin:7px 10px 4px}
+#overlay #tip-steps li p{margin:3px 10px 0;color:#274356;font:550 clamp(12px,1.55vw,16px)/1.23 system-ui}
+#tip-steps .tip-picture{height:clamp(56px,21dvh,168px)}
+#tip-steps .tip-picture::before{inset:4% 0}
+#overlay #tutorial #tip-continue{display:block;width:100%;margin:0;min-height:44px;border:0;border-radius:12px;background:#ffda49;color:#102f4a;font:850 clamp(16px,2.1vw,21px)/1 system-ui}
+@media(orientation:landscape) and (max-height:360px){
+ #tip-steps .tip-picture{height:52px}
+ #overlay #tip-steps li p{margin:2px 7px 0;line-height:1.15}
+ #tip-steps li strong{margin:5px 7px 3px}
+}
+@media(orientation:portrait){
+ #tutorial #tip-steps{grid-template-columns:1fr}
+ #tip-steps .tip-picture{float:left;width:30%;height:108px;margin:0 10px 0 0}
+}
 .tip-picture{display:block;height:clamp(70px,19dvh,140px);background-color:#19546a}
 .tip-aim,.tip-pitch,.tip-throw{background:radial-gradient(at 50% 5%,#245a72,#102c46)}
 .tip-aim::before{inset:18% 34%;border:2px solid #d2f6ff;background:radial-gradient(circle at 50% 50%,transparent 0 8px,#ffe688 9px 11px,transparent 12px)}
@@ -634,7 +649,6 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 .tip-move::before{inset:0;margin:auto;width:54px;height:54px;background:radial-gradient(circle at 65% 38%,#c2f4fc 0 12px,#0084a9 13px);border:2px solid #e2fbff;border-radius:50%}
 .tip-throw::before{inset:0;margin:auto;width:38px;height:38px;transform:rotate(45deg);border:2px solid #d0eadf;background:#529779}
 .tip-throw::after{content:'1st';position:absolute;top:46%;left:55%;background:#ffdb64;color:#122e45;border-radius:8px;padding:2px 7px;font-weight:800}
-#tutorial #tip-skip{display:inline-block;margin:6px}
 #game[data-play-mode=pitch] #pad{left:max(4%,calc(var(--safe-left) + 10px));right:auto;width:clamp(60px,11cqw,104px);bottom:max(5%,calc(var(--safe-bottom) + 8px));background:#125374cb;border:2px solid #cceef9;color:white}
 #game #field-chase{left:max(calc(var(--safe-left) + 100px),calc(4% + clamp(86px,13.8cqw,110px)));bottom:max(4%,calc(var(--safe-bottom) + 6px));top:auto;transform:none;width:auto;height:44px;padding:0 12px;z-index:4;border:2px solid #fff1b9;background:#ffda68;color:#16354b;border-radius:12px;font:800 14px system-ui}
 #game #field-chase[aria-pressed=true]{background:#183d50;color:#fff;border-color:#9bdbe9}
@@ -1314,3 +1328,69 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  #game #live-layout #pad{width:76px;height:76px;padding:0}
  #game:not([data-play-mode=field]) #live-layout .live-scene{margin-inline:calc(-1 * max(4px,var(--safe-left))) calc(-1 * max(4px,var(--safe-right)));width:auto;justify-self:stretch}
 }
+
+/* Story Mode keeps the season order visible while the coach talks. */
+#overlay #story-route{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 12px;overflow:hidden;border-radius:9px;background:#dce8ee}
+#overlay #story-route div{background:none;border:0;border-radius:0;padding:8px 2px;font:760 clamp(11px,1.6vw,15px)/1.2 system-ui;text-align:center;color:#446074}
+#overlay #story-route [data-state=current]{background:#153853;color:#ffdc7b}
+#overlay #story-route [data-state=complete]{background:#cbe9de;color:#105848}
+#overlay #story-route [data-state=unused]{color:#657785;text-decoration:line-through}
+#overlay #story-hub .chapter-footer{display:flex;flex-direction:row-reverse;gap:12px;align-items:center}
+#overlay #story-hub .chapter-footer button.secondary-story{background:transparent;color:#264859;border:0;box-shadow:none;width:auto;font-size:14px;margin:0}
+#overlay #story-hub .chapter-footer button.secondary-story::after{content:none}
+#overlay #story-hub #story-showcase{background:#ffd256;color:#132f48;border:1px solid #dba935;border-radius:12px}
+#overlay #story-hub .chapter-footer button[hidden],#overlay #story-hub label[hidden]{display:none!important}
+#overlay #story-hub #story-theme{line-height:1.35;font-size:14px;margin:6px 0}
+#overlay #story-hub .story-scene-controls{gap:6px;flex-wrap:wrap}
+#overlay #story-hub .story-scene-controls button{padding:6px 10px;font-size:13px;min-height:38px}
+#overlay #story-hub .story-choices label{font-size:14px;gap:4px}
+#overlay #story-hub .story-choices select{min-height:44px;padding:7px;font-size:16px}
+#overlay #story-hub .story-choices .hint{margin:4px 0;line-height:1.3}
+#overlay #story-hub #story-focus-note{font-weight:750;color:#194c64}
+#overlay #story-hub #story-standing{font-size:15px}
+#overlay #story-result{margin:0 0 12px;background:transparent;padding:0}
+#overlay #story-result h2{font:italic 900 23px/1.12 system-ui;color:#153750}
+#overlay #story-result-theme{font:550 14px/1.4 system-ui;margin:0 0 8px}
+#story-memory{display:flex;align-items:center;gap:14px;background:linear-gradient(105deg,#0d304be6,#133454ee),url('assets/menu-story-park.png') center/cover;color:white;padding:10px 16px;border-radius:14px}
+#story-memory img{height:102px;width:90px;object-fit:contain}
+#story-memory small{display:block;letter-spacing:.105em;font:800 11px/1.5 system-ui;color:#ffdc77}
+#story-memory strong{display:block;color:white;font:italic 900 clamp(18px,2.6vw,26px)/1.15 system-ui}
+#overlay #story-memory p{color:white;font:550 15px/1.35 system-ui;margin:4px 0 0}
+#story-result-dialogue{margin:8px 0}
+#story-milestones summary{cursor:pointer;font-weight:750;padding:8px 0}
+@media(orientation:landscape) and (max-height:470px){
+ #overlay #story-hub article.story-briefing{padding:10px 14px}
+ #overlay #story-hub #story-chapter-title{font-size:22px;margin:2px 0}
+ #overlay #story-hub #story-theme{font-size:13px}
+ #overlay #story-hub .story-dialogue li{padding:7px 10px}
+ #overlay #story-hub .story-dialogue{margin:0 0 5px}
+ #overlay #story-hub .story-dialogue span{font-size:13px;line-height:1.25}
+ #overlay #story-hub .story-dialogue strong{margin-bottom:2px}
+ #overlay #story-hub #story-theme{margin:4px 0 6px;line-height:1.2}
+ #overlay #story-hub .story-scene-controls button{min-height:38px;padding:4px 10px}
+ #overlay #story-hub .story-scene-controls{gap:5px}
+ #overlay #story-hub .story-scene img{height:100px}
+ #overlay #story-hub .story-heading{gap:2px;margin:0 0 5px}
+ #overlay #story-hub .story-heading label{display:grid;grid-template-columns:72px 1fr;align-items:center}
+ #overlay #story-hub .story-choices select{height:44px;font-size:15px}
+ #overlay #story-hub .story-focus-label{margin:0}
+ #overlay #story-hub .panel-header{min-height:46px;padding-block:3px}
+ #overlay #story-hub .chapter-footer{padding-block:5px}
+ #overlay #story-hub #story-route div{padding-block:6px}
+ #overlay #story-hub .chapter-scroll{padding-block:7px}
+ #overlay #story-hub #story-title{margin:0}
+ #overlay #story-hub #story-back{min-height:40px}
+ #overlay #story-hub .story-briefing .eyebrow{font:800 10px/1.1 system-ui}
+ #overlay #story-hub article.story-briefing{background:linear-gradient(90deg,#09253bc9,#102941ab),url('assets/menu-story-park.png') center/cover}
+ #overlay #story-hub .story-opening{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+ #overlay #story-hub .story-scene{grid-template-columns:24% 1fr}
+ #overlay #story-hub .story-scene:has(img[hidden]){grid-template-columns:1fr}
+ #overlay #story-hub .story-choices{padding:10px 12px}
+ #overlay #story-route{margin-bottom:8px}
+}
+#overlay .season-highlights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));padding:0;gap:10px}
+#overlay .season-highlights li{display:flex;align-items:center;gap:10px;border-radius:12px;background:#173952;color:white;padding:10px;font-size:13px;line-height:1.35}
+#overlay .season-highlights img{width:64px;height:96px;object-fit:contain}
+#overlay .season-highlights strong{display:block;font-size:16px;font-style:italic;color:white}
+#overlay .season-highlights small{display:block;color:#ffdc7b;font-size:12px;font-weight:800}
+#overlay #story-archive summary{padding:10px 0;cursor:pointer}

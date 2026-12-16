@@ -38,7 +38,8 @@ function movingFieldPose(s,p,pose){
  if(motion.y>0&&motion.x>0&&Math.abs(motion.x-motion.y)<=(motion.x+motion.y)*Math.tan(Math.PI/8)){
   return pose(secondStride?'runRearRightB':'runRearRightA');
  }
- if(motion.y<0&&Math.abs(motion.x)<=-motion.y)return pose(secondStride?'runB':'runA');
+ // A lateral chase can use the player's own forward steps while tracking the plate.
+ if(motion.y<0||(motion.y===0&&motion.x&&p.position))return pose(secondStride?'runB':'runA');
  return null;
 }
 function fieldStandbyPose(s,p){
@@ -55,9 +56,37 @@ function fieldStandbyPose(s,p){
 export function liveFieldPose(s,p){
  return fieldPlayPose(s,p)??fieldStandbyPose(s,p);
 }
+function driveGlove(s,id){
+ if(s.flightType!=='Line drive'||!s.driveMeet||s.battedFlight?.wallTime!=null)return null;
+ const actor=s.players?.find(player=>player.id===id);
+ if(!actor)return null;
+ const clip=CATCH_CLIPS[id];
+ if(clip?.planted&&actor.throws==='L'&&actor.gloveHand==='R'){
+  const [w,h]=CATCH_FRAME_SIZE,[gx,gy,hx,hy]=clip.frames[0];
+  return {asset:clip.asset,sourceWidth:w*4,rect:[0,0,w,h],anchor:clip.anchor,glove:[gx,gy],hand:[hx,hy],
+   throws:'L',gloveHand:'R',scale:clip.scale,source:'painted-line-catch',action:'catch',frameIndex:0};
+ }
+ if(actor.throws!=='R'||actor.gloveHand!=='L')return null;
+ const receive=approvedFieldPose(id,actor.throws,'receive');
+ return receive?{...receive,action:'catch',source:'painted-line-catch'}:null;
+}
+function frontBagCatch(s,p){
+ if(!CATCH_CLIPS[p.id]?.planted||p.position!=='1B'||p.covering!=='1B'||!p.bagContact||
+    p.moving||s.throwToId!==p.id||!s.throwStart||!Number.isFinite(s.throwCatchAt)||
+    !['throw','received','secured','complete'].includes(s.phase))return null;
+ const dx=s.throwStart.x-p.bagContact.x,dy=s.throwStart.y-p.bagContact.y;
+ if(dx>=0||dy>=0||Math.abs(dx-dy)>Math.abs(dx+dy)*Math.tan(Math.PI/8))return null;
+ const state={...s,flightType:null,moveEnabled:false,airCatch:s.phase!=='throw',catchAt:s.throwCatchAt};
+ const pose=flyCatchPose(state,p);
+ if(!pose)return null;
+ const contact=flyCatchPose({...state,clock:s.throwCatchAt},p);
+ const offset=poseLandmark(contact,{x:0,y:0});
+ return {...pose,action:'receive',catchOffset:[offset.x,offset.y]};
+}
 function flyCatchPose(s,p){
  const clip=CATCH_CLIPS[p.id];
  if(!clip||p.throws!==clip.throws||p.gloveHand!==(clip.throws==='R'?'L':'R'))return null;
+ const drive=driveGlove(s,p.id);if(drive)return drive;
  const held=s.airCatch&&s.ballOwnerId===p.id;
  const contact=held||!s.moveEnabled?s.catchAt:s.catchReachAt??s.landingAt;
  if(!Number.isFinite(contact))return null;
@@ -81,6 +110,7 @@ function fieldPlayPose(s,p){
  if(p.tagging)return null;
  const relay=fieldRelayPose(s,p);if(relay)return relay;
  const receiving=fieldReceivePose(s,p);if(receiving)return receiving;
+ const front=frontBagCatch(s,p);if(front)return front;
  if(CATCHER_CAST[p.id]&&p.id.startsWith(s.teamId+'-')&&p.throws==='R'){
   const receiver=s.players.find(x=>x.id===s.throwToId);
   if(s.throwFromId===p.id&&['transfer','throw'].includes(s.phase))return throwsRight(s,p,receiver)?catcherFieldPose(p.id,p.throws,s.phase==='throw'?'throw':'transfer'):null;
@@ -88,17 +118,22 @@ function fieldPlayPose(s,p){
  }
  if(APPROVED_FIELD_CAST[p.id]&&p.id.startsWith(s.teamId+'-')){
   const pose=action=>approvedFieldPose(p.id,p.throws,action),receiver=s.players.find(x=>x.id===s.throwToId);
-  if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||s.clock>=s.catchAt-.50)){
+  if(s.airCatch&&p.id===s.fielderId&&(s.phase==='caught'||s.phase==='complete'||(!p.moving&&s.clock>=s.catchAt-.50)||s.clock>=s.catchAt-.09)){
    return flyCatchPose(s,p)??pose('catch');
   }
   // A user-controlled fielder can set the glove before the outcome is known.
-  if(s.moveEnabled&&p.id===s.activeFielderId&&!p.moving&&s.phase==='airborne'&&s.landingAt-s.clock<1.15&&
+  if(s.moveEnabled&&p.id===s.activeFielderId&&s.phase==='airborne'&&s.landingAt-s.clock<1.15&&
+     (!p.moving||(s.driveMeet?.time??s.catchReachAt??s.landingAt)-s.clock<=.09)&&
      s.fieldingTarget&&Math.hypot(p.point.x-s.fieldingTarget.x,p.point.y-s.fieldingTarget.y)<6){
    const waiting=flyCatchPose(s,p)??pose('catch');
    if(waiting&&!waiting.containsBall)return waiting;
   }
   const steppedThrow=fieldThrowPose(s,p);if(steppedThrow)return steppedThrow;
   const control=fieldControlPose(s,p);if(control)return control;
+  if(p.id===s.fielderId&&!p.moving&&s.phase==='approach'&&s.fieldingTouchAt>=s.clock&&s.fieldingTouchAt-s.clock<=.14){
+   const low=pose('gather');
+   if(low)return {...low,contactAt:s.fieldingTouchAt};
+  }
   const holdingCatch=s.phase==='secured'&&s.possession==='receiving-glove'&&s.ballOwnerId===p.id;
   if(s.throwToId===p.id&&s.throwFromId!==p.id&&p.bagContact&&(['throw','received','complete'].includes(s.phase)||holdingCatch)){
    const from=s.players.find(x=>x.id===s.throwFromId),receive=pose('receive');
@@ -117,7 +152,24 @@ function fieldPlayPose(s,p){
     }
    }
   }
-  if(s.throwFromId===p.id&&['transfer','throw'].includes(s.phase))return throwsRight(s,p,receiver)?pose(s.phase==='transfer'?'transfer':'throw'):null;
+  if(s.throwFromId===p.id&&['transfer','throw'].includes(s.phase)){
+   // Separate the hands before extension. The front view has the bare right
+   // hand cocked by the shoulder and the left glove raised toward the target.
+   const extend=throwsRight(s,p,receiver);
+   if(s.phase==='transfer'&&s.throwReleaseAt>s.clock&&s.throwReleaseAt-s.clock<=.145){
+    const high=pose('receive');
+    if(high&&!high.bagFoot&&!high.bagAnchor)return {...high,action:'load',ballLandmark:'hand'};
+   }
+   // With no matching extension keep the ball at the raised bare hand.
+   // Never aim the screen-right illustration back across the diamond.
+   if(!extend){
+    if(!Number.isFinite(s.throwReleaseAt)||!s.throwEnd||p.moving)return null;
+    if(s.phase==='transfer')return pose('receive')?.bagAnchor?null:pose('transfer');
+    const high=pose('receive');
+    return high&&!high.bagAnchor?{...high,action:'load',ballLandmark:'hand'}:null;
+   }
+   return pose(s.phase==='transfer'?'transfer':'throw');
+  }
   if(p.id===s.fielderId&&s.phase==='gather')return pose('gather');
   if(s.ballOwnerId===p.id)return pose('transfer');
   if(p.moving)return movingFieldPose(s,p,pose);
@@ -156,9 +208,10 @@ export function lineDrivePoint(s,time,ball){
  if(time>=endTime)return {x:ground.x,y:ground.y-ball.z*battedHeightScale(f)};
  const meet=s.driveMeet,arrival=meet?.time??endTime;
  const end=fieldProject(meet?.point??battedBallAt(f,endTime));
- const clip=meet&&CATCH_CLIPS[s.fielderId];
+ const clip=meet&&CATCH_CLIPS[s.fielderId],drive=meet&&driveGlove(s,s.fielderId);
  let pocketX=0,pocketY=meet?-74:0;
- if(clip){const [gx,gy]=clip.frames[6];pocketX=(gx-clip.anchor[0])*clip.scale;pocketY=(gy-clip.anchor[1])*clip.scale;}
+ if(drive){const pocket=poseLandmark(drive,{x:0,y:0});pocketX=pocket.x;pocketY=pocket.y;}
+ else if(clip){const [gx,gy]=clip.frames[6];pocketX=(gx-clip.anchor[0])*clip.scale;pocketY=(gy-clip.anchor[1])*clip.scale;}
  // A liner travels from bat height to glove height on one screen-space line.
  // Never jump to the pocket when the catch drawing first enters the scene.
  const atMeet=fieldProject(battedBallAt(f,arrival));
@@ -180,7 +233,7 @@ export function liveBallPoint(s,poses){
  const ground=fieldProject(s.ball),heightScale=s.possession==='free'?battedHeightScale(s.battedFlight):1.2;
  if(s.possession==='free'&&s.flightType==='Line drive'&&s.phase==='airborne'&&s.battedFlight&&s.battedFlight.wallTime==null)return lineDrivePoint(s,s.clock,s.ball);
  const pickup=poses.get(s.fielderId);
- if(s.phase==='approach'&&pickup?.source==='shared-3d-field-control'&&Number.isFinite(pickup.contactAt)){
+ if(s.phase==='approach'&&pickup?.action==='gather'&&Number.isFinite(pickup.contactAt)){
   const actor=s.players.find(p=>p.id===s.fielderId),at=poseLandmark(pickup,poseGround(pickup,actor));
   const q=Math.max(0,Math.min(1,1-(pickup.contactAt-s.clock)/.12)),blend=q*q*(3-2*q);
   return{x:ground.x+(at.x-ground.x)*blend,y:ground.y-s.ball.z*heightScale+(at.y-ground.y+s.ball.z*heightScale)*blend};
@@ -219,7 +272,7 @@ export function liveBallPoint(s,poses){
   const q=s.throwProgress,from=s.players.find(p=>p.id===s.throwFromId),to=s.players.find(p=>p.id===s.throwToId);
   const launch=poses.get(from?.id),frozen=launch?.releaseOffset&&s.throwStart?(launch.originBagPoint?poseGround(launch,from):fieldProject(s.throwStart)):null;
   const a=frozen?{x:frozen.x+launch.releaseOffset[0],y:frozen.y+launch.releaseOffset[1]}:launch?poseLandmark(launch,poseGround(launch,from),'hand'):fieldProject(s.throwStart??from?.point??s.ball);
-  if(!launch)a.y-=(s.stealRunnerId?3:5)*1.2;
+  if(!launch)a.y-=from?.position==='C'?60:93;
   let receiving=poses.get(to?.id),receiver=to;
   if(to?.moving&&s.throwEnd&&Number.isFinite(s.throwCatchAt)){
    // Target the glove at the interception point, even if the fielder will
@@ -231,10 +284,25 @@ export function liveBallPoint(s,poses){
   }
   const foot=receiving?poseGround(receiving,receiver):fieldProject(s.throwEnd??to?.point??s.ball);
   const b=receiving?.catchOffset?{x:foot.x+receiving.catchOffset[0],y:foot.y+receiving.catchOffset[1]}:receiving?poseLandmark(receiving,foot):foot;
-  if(!receiving)b.y-=(s.stealRunnerId?3:4)*1.2;
-  return{x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q-Math.sin(Math.PI*q)*38};
+  if(!receiving)b.y-=to?.position==='C'?49:70;
+  const lift=Math.min(38,Math.hypot(b.x-a.x,b.y-a.y)*.085);
+  return{x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q-Math.sin(Math.PI*q)*lift};
  }
  return{x:ground.x,y:ground.y-s.ball.z*heightScale};
+}
+// The tracking ball needs extra contrast in flight. Ease it down to the
+// size of the pocket only at a registered glove, in the same field units.
+export function fieldBallRadius(s,poses,ball,trackingRadius){
+ const id=s.phase==='throw'?s.throwToId:s.ballOwnerId??s.fielderId;
+ const pose=fieldPoseDefinition(poses.get(id));
+ if(!pose?.glove||!['catch','receive','secure'].includes(pose.action))return trackingRadius;
+ const player=s.players.find(p=>p.id===id);
+ if(!player)return trackingRadius;
+ const pocket=poseLandmark(pose,poseGround(pose,player));
+ const distance=Math.hypot(ball.x-pocket.x,ball.y-pocket.y);
+ const t=Math.min(1,distance/32);
+ const seated=Math.min(2.85,trackingRadius);
+ return seated+(trackingRadius-seated)*t*t*(3-2*t);
 }
 // Some approved transfers contain their one held baseball. Free-flight and tag
 // states always use the live ball; never draw a second ball on a held cutout.

@@ -19,6 +19,7 @@
     "game-effects.mjs",
     "pitch-types.mjs",
     "approved-rig-data.mjs",
+    "infield-steps.mjs",
     "rig-defense-settings.mjs",
     "flight-defense.mjs",
     "fielding-practice.mjs",
