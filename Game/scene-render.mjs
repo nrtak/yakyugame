@@ -12,7 +12,7 @@ import {RUNNING_ASSETS,liveRunnerPose,runningArtKeysForDefense,runningArtKeysFor
 import {DEFENSIVE_PITCH_ASSETS,DEFENSIVE_PITCH_CAST,defensivePitcherPose,defensivePitcherFrame,defensivePitcherIdle,defensivePitcherPoint,defensiveRelease,NATIVE_PITCH_ASSETS,pitchFollowThroughTime,PITCH_FINISH_SECONDS} from './pitching-art.mjs';
 import {DEFENSE_BATTING_ASSETS,defenseBatterPose,defenseBatterKeys,defensiveBatterFrame,pitchingViewSwingFit} from './defense-batting-art.mjs';
 import {usesFieldView,fieldPlay} from './field-camera.mjs';
-import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,lineDrivePoint,battedHeightScale,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,fieldBallRadius,poseGround,fieldPoseDefinition} from './live-field-art.mjs';
+import {LIVE_FIELD_POSES,LIVE_FIELD_SCALE,lineDrivePoint,battedHeightScale,fieldProject,liveFieldPose,liveBallPoint,fieldBallIsPainted,fieldBallRadius,poseGround,fieldPoseDefinition,fieldIdentityPose,identityHeight,WALL_HEIGHT,wallFlightPoint} from './live-field-art.mjs';
 import {FIELD_MOTION_ASSETS,fieldMotionArtKeys,fieldMotionFrameDefinitions} from './field-motion.mjs';
 import {FIELD_CONTROL_ASSETS,fieldControlArtKeys,fieldControlFrameDefinitions} from './field-control-art.mjs';
 import {FIELD_THROW_ASSETS,fieldThrowArtKeys,fieldThrowFrameDefinitions} from './field-throw-art.mjs';
@@ -172,9 +172,32 @@ export function pitchingContactBall(s){
  if(!p)return at;
  const {plate,pitcher}=PITCHING_GEOMETRY;
  const depth=p.y/60.5, pixelsPerFoot=24;
- const height=s.groundContact?(plate.y-at.y)*Math.min(1,s.clock/.14)-p.z*pixelsPerFoot:(3-p.z)*pixelsPerFoot;
+ const height=s.groundContact?(plate.y-at.y)*clamp(1-p.z/3,0,1):(3-p.z)*pixelsPerFoot;
  return {x:at.x+(pitcher.x-plate.x)*depth-p.x*pixelsPerFoot,
   y:at.y+(pitcher.y-plate.y)*depth+height,r:at.r*(1+depth)};
+}
+// Contact starts at the same projected point as the incoming pitch. Live
+// fair balls use the play simulation. A foul stays in the plate camera
+// until it clears the upper edge, even on a wide landscape display.
+export function plateContactPoint(s,reverse=false){
+ if(!s.pitch)return null;
+ const at=reverse?pitchingPosition(s.pitch,s.elapsed,s.pitcherHand):pitchPosition(s.pitch,s.elapsed,s.pitcherId);
+ const p=s.battedPoint;
+ if(s.phase==='hit'&&p){
+  if(reverse)return pitchingContactBall(s);
+  const depth=p.y/(60.5+p.y);
+  return {x:at.x+(957-at.x)*depth+p.x*8*(1-depth),
+   y:at.y+(490-at.y)*depth-(p.z-3)*9*(1-depth),r:at.r*(1-depth)};
+ }
+ const result=s.result??s.pitchOutcome;
+ if(s.phase!=='result'||!['foul','hit'].includes(result?.kind))return null;
+ const foul=result.kind==='foul',hand=s.batterHand==='L'?-1:1;
+ const timing=result.timingMs??0;
+ const side=(Math.abs(timing)>45?Math.sign(timing)*hand:((s.pitch.x??0)>=0?1:-1))*(reverse?-1:1);
+ const q=clamp(s.clock/(foul?.79:.93),0,1);
+ const edge=foul?(side<0?94:1506):800+side*265;
+ const travel=q*(1.58-.58*q);
+ return {x:at.x+(edge-at.x)*travel,y:at.y-(at.y+64)*q*(1.30-.30*q),r:at.r+(6-at.r)*q};
 }
 export function pitchingActorPose(p,role='batter'){
  if(!p)return null;
@@ -188,18 +211,32 @@ export function pitchingActorPose(p,role='batter'){
  // An opposite-side drawing cannot be converted by moving or reflecting it.
  return ['MOUND+THIRD','LOW-REAR'].includes(p.camera)?{...p}:null;
 }
+function bounds(pose,ground){
+ const p=fieldPoseDefinition(pose);if(!p)return[];
+ const [x,y,w,h]=p.rect,k=p.scale??LIVE_FIELD_SCALE;
+ const left=ground.x+(x-p.anchor[0])*k,top=ground.y+(y-p.anchor[1])*k;
+ return [{x:left,y:top},{x:left+w*k,y:top+h*k}];
+}
+function playerBounds(s,p,pose,ground){
+ if(pose)return bounds(pose,poseGround(pose,p));
+ const still=fieldIdentityPose(p,s.ball.y>p.point.y);
+ return still?bounds({...still,scale:identityHeight(p)/still.rect[3]},ground):[];
+}
 function defensiveCameraFocus(s,ballPoint){
  const ids=new Set([s.fielderId,s.ballOwnerId,s.throwFromId,s.throwToId]);
- const bounds=(pose,ground)=>{const p=fieldPoseDefinition(pose);if(!p)return[];const [x,y,w,h]=p.rect,k=p.scale??LIVE_FIELD_SCALE;return[{x:ground.x+(x-p.anchor[0])*k,y:ground.y+(y-p.anchor[1])*k},{x:ground.x+(x+w-p.anchor[0])*k,y:ground.y+(y+h-p.anchor[1])*k}];};
  if(s.followAction||s.throwTargets){
   // Field controls project offscreen bases to the edge. Frame the play itself.
   const points=[fieldProject(s.ball),ballPoint];
+  if(s.battedFlight?.homeRun){
+   const f=s.battedFlight,wall=fieldProject(battedBallAt(f,f.wallTime));
+   const q=clamp((s.clock-f.wallTime+1.3)/1.3,0,1);
+   points.push({x:ballPoint.x,y:ballPoint.y+Math.min(0,wall.y-WALL_HEIGHT-130-ballPoint.y)*q*q*(3-2*q)});
+  }
   const playerId=s.ballOwnerId??(s.phase==='throw'?s.throwToId:s.activeFielderId??s.fielderId);
   const player=s.players.find(p=>p.id===playerId);
   if(player){
    const ground=fieldProject(player.point),pose=liveFieldPose(s,player);
-   const standIn=!pose&&fieldIdentityPose(player,s.ball.y>player.point.y);
-   const actor=[ground,...(pose?bounds(pose,poseGround(pose,player)):standIn?bounds({...standIn,scale:84/standIn.rect[3]},ground):[])];
+   const actor=[ground,...playerBounds(s,player,pose,ground)];
    // Lead a throw toward its receiver gradually as the ball crosses the field.
    const distance=Math.hypot(ground.x-points[0].x,ground.y-points[0].y);
    const reach=s.throwTargets?140+320*s.clock:140;
@@ -233,6 +270,20 @@ function defensiveCameraFocus(s,ballPoint){
    for(const p of runnerBounds)points.push({x:points[0].x+(p.x-points[0].x)*weight,y:points[0].y+(p.y-points[0].y)*weight});
    if(s.tagUpRunnerId&&weight===1){const plate=fieldProject(BASE_POINTS.HOME);points.push({x:plate.x,y:plate.y+24});}
   }
+  // Once the force is settled, include the middle infielder and the
+  // outfielder behind the bag. Keep the catch itself tightly framed.
+  if(s.call==='out'&&s.possession==='receiving-glove'&&!s.canThrow&&!s.canTag&&!s.tagPending&&
+     Number.isFinite(s.throwControlAt)&&!s.callKind){
+   const side={ '1B':['2B','RF'], '3B':['SS','LF'], '2B':['CF'] }[s.target];
+   const t=clamp((s.clock-s.throwControlAt)/.30,0,1),weight=t*t*(3-2*t);
+   for(const p of s.players){
+    if(!side?.includes(p.position)||p.id===s.ballOwnerId)continue;
+    const foot=fieldProject(p.point),origin=points[0];
+    for(const pt of playerBounds(s,p,liveFieldPose(s,p),foot)){
+     points.push({x:origin.x+(pt.x-origin.x)*weight,y:origin.y+(pt.y-origin.y)*weight});
+    }
+   }
+  }
   return points.filter(Boolean);
  }
  // Reserve each involved player's full authored range before a handoff, so a
@@ -253,11 +304,6 @@ function parkArc(distance){
 }
 const outfieldWall=parkArc(PARK_FENCE.distance),warningTrack=parkArc(PARK_FENCE.distance-13);
 // Display-only figures. Only an actual play pose can own or release the ball.
-function fieldIdentityPose(p,rear=false){
- const views=FIELD_STANDBY_CAST[p.id];
- if(p.position==='C')return rear?views?.rear:catcherFieldPose(p.id,p.throws,'receive');
- return (rear&&views?.rear)||views?.front||approvedFieldPose(p.id,p.throws,'ready');
-}
 const startingDefense=new Map();
 for(const team of TEAMS){
  const lineup=team.players.map(p=>({...p,point:DEFENSE_SPOTS[p.position]})).sort((a,b)=>b.point.y-a.point.y);
@@ -342,7 +388,8 @@ export function createDefensiveCameraTracker(){
  }
  return{sample,reset};
 }
-export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
+export function createSceneRenderer(canvas,mapCanvas=null,panorama=null,skyline=null){const c=canvas.getContext('2d'),bank=createArtLoader(SCENE_ASSETS),art=bank.art;
+ const sky=skyline?.getContext('2d');
  const fieldCameraTracker=createDefensiveCameraTracker();
  // Extend the empty stadium before any actors are drawn. Keeping this on a
  // separate canvas leaves touch, pitch, strike zone and effects in 1600 x 960.
@@ -382,6 +429,13 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    }
    panoramaKey=key;
   }
+  if(sky&&skyline.clientHeight){
+   const w=Math.min(3200,960*skyline.clientWidth/Math.max(1,canvas.clientHeight));
+   const h=Math.min(200,960*skyline.clientHeight/Math.max(1,canvas.clientHeight));
+   sky.save();sky.translate(0,skyline.height);sky.scale(1,-1);
+   sky.drawImage(panorama,1600-w/2,0,w,h,0,0,skyline.width,skyline.height);
+   sky.restore();
+  }
   // Register both edges with the same projections under the live actors.
   for(const [top,bottom,left,right] of edges){
    const h=bottom-top;
@@ -389,7 +443,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    c.drawImage(panorama,2400-right,top,right,h,1600-right,top,right,h);
   }
  }
- let lastView='bat',fieldTransitionStart=0,fieldTransitionImage=null,lastFieldCamera=null;
+ let lastFieldCamera=null;
  const defenseSets={'coral-club':['fieldPark','coralKenField','coralNoahField'],'navy-stars':['fieldPark','fielder','fieldThrow','flyFielder','navyDylanField','navyKenField']};
  for(const team of Object.keys(defenseSets))for(const [id,views] of Object.entries(FIELD_STANDBY_CAST)){
   if(id.startsWith(team+"-"))defenseSets[team].push(...Object.values(views).map(p=>p.asset));
@@ -482,7 +536,51 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   oval(x,y+edge,r+edge,r+edge,'#102d485c');
   oval(x,y,r,r,'#fff');
  }
- function paintFieldPark(view){
+ function contactGraphics(s,reverse=false){
+  const point=plateContactPoint(s,reverse);if(!point)return;
+  const at=reverse?pitchingPosition(s.pitch,s.elapsed,s.pitcherHand):pitchPosition(s.pitch,s.elapsed,s.pitcherId);
+  const result=s.result??s.pitchOutcome,foul=result?.kind==='foul',strong=(result?.quality??0)>.75;
+  const accent=foul?'#ffac48':strong?'#ffdc49':'#65f5eb';
+  const t=s.clock,age=clamp(t/.21,0,1);
+  c.save();
+  if(!s.reducedMotion){
+   // The tail ends at the ball. Sample the curved path on fouls.
+   const stretch=Math.min(t,foul?.115:.085);
+   c.lineCap='round';
+   let prev;
+   for(let i=0;i<=9;i++){
+    const q=i/9,v=t?1-stretch*(1-q)/t:1;
+    const a=s.battedPoint?{x:at.x+(point.x-at.x)*v,y:at.y+(point.y-at.y)*v}:plateContactPoint({...s,clock:t*v},reverse);
+    if(prev){
+     c.globalAlpha=q*.82;c.strokeStyle=accent;c.lineWidth=q*point.r*1.65;
+     c.beginPath();c.moveTo(prev.x,prev.y);c.lineTo(a.x,a.y);c.stroke();
+     c.strokeStyle='#fff';c.lineWidth=q*point.r*.72;c.stroke();
+    }
+    prev=a;
+   }
+   if(age<1){
+    const power=strong?1.28:foul?.81:1;
+    c.globalAlpha=(1-age)*.93;
+    c.strokeStyle=accent;c.lineWidth=5*(1-age)+1;
+    c.beginPath();c.arc(at.x,at.y,(20+60*age)*power,0,Math.PI*2);c.stroke();
+    for(let i=0;i<12;i++){
+     const a=i*Math.PI/6+.22,dx=Math.cos(a),dy=Math.sin(a);
+     const inner=power*(18+63*age),outer=inner+power*(i%3===0?56:26)*(1-age*.6);
+     c.fillStyle=i%2?'#fff':accent;
+     c.beginPath();c.moveTo(at.x+dx*inner-dy*4,at.y+dy*inner+dx*4);
+     c.lineTo(at.x+dx*outer,at.y+dy*outer);
+     c.lineTo(at.x+dx*inner+dy*4,at.y+dy*inner-dx*4);c.closePath();c.fill();
+    }
+   }
+  }
+  c.globalAlpha=1;
+  if(point.y+point.r>=0){
+   const r=Math.max(8,point.r);
+   oval(point.x,point.y,r+2,r+2,'#102940c9');ball(point.x,point.y,r);
+  }
+  c.restore();
+ }
+ function paintFieldPark(view,c=canvas.getContext('2d')){
   const turf=art.fieldPark,left=view.x,right=left+view.width,top=view.y,bottom=top+view.height;
   // Continue a clean patch of the park's own grass into foul territory.
   // Draw only tiles outside the original painting; the diamond stays registered.
@@ -508,38 +606,41 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   };
   c.beginPath();c.moveTo(warningTrack[0].x,warningTrack[0].y);arcPath(warningTrack);arcPath(outfieldWall,true);
   c.closePath();c.fillStyle='#ba8250';c.fill();
-  // Fit each part of the stadium panorama to the fence below it, including
-  // the corners at the foul lines. The image stays fixed in field coordinates.
+  // Use a close crop of the painted grandstand, including its padded wall.
+  // Sample by projected distance so fans stay the same size on either wing.
   const scenery=art[currentVenue]??art.park;
   if(scenery){
    const imageX=index=>{
-    const u=.5+(-80+index*2.5)/90;
+    const u=.293+(outfieldWall[index].x-768)/(1616*2.08);
     return (u<0?-u:u>1?2-u:u)*scenery.naturalWidth;
    };
-   const stripHeight=420;
+   const stripHeight=866;
    for(let i=1;i<outfieldWall.length;i++){
     const a=outfieldWall[i-1],b=outfieldWall[i],w=b.x-a.x;
     if(b.x<left||a.x>right||Math.max(a.y,b.y)<top)continue;
     const from=imageX(i-1),to=imageX(i),sourceX=Math.min(from,to),sourceWidth=Math.abs(to-from);
     c.save();c.transform(1,(b.y-a.y)/w,0,1,a.x,a.y);
     if(from>to){c.translate(w,0);c.scale(-1,1);}
-    c.drawImage(scenery,sourceX,0,sourceWidth,scenery.naturalHeight*.45,-.35,-stripHeight,w+.7,stripHeight);
-    if(top<Math.max(a.y,b.y)-stripHeight){
-     const extra=Math.max(a.y,b.y)-stripHeight-top+1;
-     c.drawImage(scenery,sourceX,0,sourceWidth,1,-.35,-stripHeight-extra,w+.7,extra+.5);
+    const h=scenery.naturalHeight;
+    c.drawImage(scenery,sourceX,0,sourceWidth,h*.43,-.5,-stripHeight-WALL_HEIGHT,w+1,stripHeight+1);
+    c.drawImage(scenery,sourceX,h*.443,sourceWidth,h*.051,-.5,-WALL_HEIGHT,w+1,WALL_HEIGHT);
+    if(top<Math.max(a.y,b.y)-stripHeight-WALL_HEIGHT){
+     const extra=Math.max(a.y,b.y)-stripHeight-WALL_HEIGHT-top+1;
+     c.drawImage(scenery,sourceX,0,sourceWidth,1,-.5,-stripHeight-WALL_HEIGHT-extra,w+1,extra+.5);
     }
     c.restore();
    }
   }
   c.beginPath();c.moveTo(outfieldWall[0].x,outfieldWall[0].y);arcPath(outfieldWall);
-  for(let i=outfieldWall.length-1;i>=0;i--){const p=outfieldWall[i];c.lineTo(p.x,p.y-12);}
-  c.closePath();c.fillStyle='#21565a';c.fill();
-  c.beginPath();outfieldWall.forEach((p,i)=>c[i?'lineTo':'moveTo'](p.x,p.y-12));
-  c.strokeStyle='#f2c85a';c.lineWidth=2.5;c.stroke();
+  for(let i=outfieldWall.length-1;i>=0;i--){const p=outfieldWall[i];c.lineTo(p.x,p.y-WALL_HEIGHT);}
+  c.closePath();c.fillStyle=scenery?'#06244118':'#21565a';c.fill();
+  c.beginPath();outfieldWall.forEach((p,i)=>c[i?'lineTo':'moveTo'](p.x,p.y-WALL_HEIGHT));
+  c.strokeStyle='#092643';c.lineWidth=9;c.stroke();
+  c.strokeStyle='#ffd35f';c.lineWidth=5;c.stroke();
   for(const side of [-1,1]){
    const pole=fieldProject({x:side*poleDistance,y:poleDistance});
-   c.beginPath();c.moveTo(pole.x,pole.y);c.lineTo(pole.x,pole.y-64);
-   c.strokeStyle='#ffd359';c.lineWidth=3;c.stroke();
+   c.beginPath();c.moveTo(pole.x,pole.y);c.lineTo(pole.x,pole.y-WALL_HEIGHT-216);
+   c.strokeStyle='#ffd359';c.lineWidth=5;c.stroke();
   }
  }
  function fieldView(s){
@@ -566,7 +667,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   c.fillStyle='#183b54df';c.fillRect(40,810,410,76);c.fillStyle='#fff';c.font='bold 24px system-ui';c.fillText(actor.name+' · '+actor.position+' · '+f.stage,60,844);c.font='18px system-ui';c.fillText(f.flyBall?'Fly catch and return':'First-base timing · runner art pending',60,873);
   if(f.call){c.fillStyle=f.call==='out'?'#a83735ee':'#176b50ee';c.fillRect(630,110,340,65);c.fillStyle='white';c.font='bold 34px system-ui';c.textAlign='center';c.fillText(f.flyBall?'FLY OUT':f.call==='out'?'OUT AT FIRST':'SAFE AT FIRST',800,154);c.textAlign='start';}
  }
- function draw(s){if(mapCanvas)mapCanvas.hidden=true;lastView='bat';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;c.clearRect(0,0,1600,960);if(!art.park)return;if(usesFieldView(s)){fieldView(s);return;}c.drawImage(art.park,0,0,1600,960);
+ function draw(s){if(mapCanvas)mapCanvas.hidden=true;fieldCameraTracker.reset();lastFieldCamera=null;c.clearRect(0,0,1600,960);if(!art.park)return;if(usesFieldView(s)){fieldView(s);return;}c.drawImage(art.park,0,0,1600,960);
   const scenery=art[STADIUM_ART[s.homeTeamId??'navy-stars']];if(scenery)c.drawImage(scenery,0,0,scenery.naturalWidth,scenery.naturalHeight/2,0,0,1600,STADIUM_SCENERY_HEIGHT);
   if(panorama&&canvas.dataset.bats!==s.batterHand)canvas.dataset.bats=s.batterHand??'R';
   extendStadium(scenery??art.park,false);
@@ -582,17 +683,14 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    batter(swingFrame(s),s.batterId,s.batterHand);
   }
   else{const left=s.batterHand!=='L',x=left?430:1220;c.fillStyle='#193d58e8';c.fillRect(x-150,715,300,115);c.fillStyle='#fff';c.font='bold 25px system-ui';c.textAlign='center';c.fillText(s.batterName+' · '+s.batterHand+' BAT',x,758);c.font='19px system-ui';c.fillText('Character artwork pending',x,795);c.textAlign='start';const t=s.swingAt===null?0:Math.max(0,s.elapsed-s.swingAt),a=t<.14?-1.1+t*9: .2+Math.min(t-.14,.4)*3;c.save();c.translate(left?680:1110,645);c.rotate(left?a:-a);c.strokeStyle='#d5a157';c.lineWidth=22;c.lineCap='round';c.beginPath();c.moveTo(0,0);c.lineTo(165,-100);c.stroke();c.restore();}
-  const z=SCENE_GEOMETRY.zone;c.strokeStyle='#fff9e3bb';c.lineWidth=3;c.strokeRect(z.x-z.rx,z.y-z.ry,z.rx*2,z.ry*2);const x=z.x+s.aim.x*z.rx,y=z.y-s.aim.y*z.ry;
-  c.strokeStyle='#fffef0';c.lineWidth=3;c.beginPath();c.arc(x,y,29,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(x-39,y);c.lineTo(x-18,y);c.moveTo(x+18,y);c.lineTo(x+39,y);c.moveTo(x,y-39);c.lineTo(x,y-18);c.moveTo(x,y+18);c.lineTo(x,y+39);c.stroke();
+  const struck=s.phase==='hit'||s.phase==='result'&&['hit','foul'].includes(s.result?.kind);
+  const z=SCENE_GEOMETRY.zone;
+  if(!struck){c.strokeStyle='#fff9e3bb';c.lineWidth=3;c.strokeRect(z.x-z.rx,z.y-z.ry,z.rx*2,z.ry*2);}const x=z.x+s.aim.x*z.rx,y=z.y-s.aim.y*z.ry;
+  if(!struck){c.strokeStyle='#fffef0';c.lineWidth=3;c.beginPath();c.arc(x,y,29,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(x-39,y);c.lineTo(x-18,y);c.moveTo(x+18,y);c.lineTo(x+39,y);c.moveTo(x,y-39);c.lineTo(x,y-18);c.moveTo(x,y+18);c.lineTo(x,y+39);c.stroke();}
   if(s.phase==='flight'){const b=pitchPosition(s.pitch,s.elapsed,s.pitcherId);ball(b.x,b.y,b.r);const remain=clamp(1-s.elapsed/s.pitch.duration,0,1);c.strokeStyle='#ffe8a9b0';c.lineWidth=2;c.beginPath();c.arc(x,y,29+remain*70,0,Math.PI*2);c.stroke();}
-  else if(s.phase==='hit'&&s.battedPoint){
-   const impact=pitchPosition(s.pitch,s.elapsed,s.pitcherId),p=s.battedPoint;
-   const depth=p.y/(60.5+p.y),x=impact.x+(957-impact.x)*depth+p.x*8*(1-depth);
-   const y=impact.y+(490-impact.y)*depth-(p.z-3)*9*(1-depth);
-   ball(x,y,impact.r*(1-depth));
-  }
+  else if(struck&&(s.battedPoint||s.phase==='result'))contactGraphics(s);
   else if(s.phase==='hit'){const q=clamp(s.clock/1.3,0,1),start=pitchPosition(s.pitch,Math.min(s.pitch.duration,s.swingAt+.14),s.pitcherId),dir=fieldPlay(s).direction;const end={x:900+dir*480,y:450};const bx=start.x+(end.x-start.x)*q,by=start.y+(end.y-start.y)*q-Math.sin(q*Math.PI)*200;ball(bx,by,Math.max(3,14*(1-q)));}
-  if(lineup)drawPositionMap(lineup,s.pitcherId);
+  if(lineup&&!struck)drawPositionMap(lineup,s.pitcherId);
   if(s.phase==='result'&&s.result?.missCue==='Aim'&&s.pitch){
    // Plot the barrel's crossing point and the actual pitch in the same strike-zone space.
    const bx=z.x+s.pitch.x*z.rx,by=z.y-s.pitch.y*z.ry,d=s.batterHand==='L'?-1:1;
@@ -603,8 +701,6 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
  }
  function drawDefense(s){
   if(mapCanvas&&s.controlRail)s={...s,controlRail:false};
-  if(lastView==='pitch'&&!s.reducedMotion&&canvas.ownerDocument){fieldTransitionImage=canvas.ownerDocument.createElement('canvas');fieldTransitionImage.width=1600;fieldTransitionImage.height=960;fieldTransitionImage.getContext('2d').drawImage(canvas,0,0);fieldTransitionStart=s.clock;}
-  lastView='field';
   if(!art.fieldPark){c.clearRect(0,0,1600,960);return;}
   const poses=new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,pose])=>pose));
   const b=liveBallPoint(s,poses),tracked=fieldCameraTracker.sample(s,b),viewHeight=s.controlRail?FIELD_PLAY_HEIGHT:960;
@@ -618,6 +714,11 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   const camera={x,y,width,height};
   const scale=1600/width,verticalScale=viewHeight/height;
   lastFieldCamera={...camera,clock:s.clock,viewHeight,surfaceHeight:960/verticalScale};
+  if(sky&&skyline.clientHeight&&canvas.clientHeight){
+   const extra=height*skyline.clientHeight/canvas.clientHeight;
+   sky.save();sky.scale(skyline.width/width,skyline.height/extra);sky.translate(-x,extra-y);
+   paintFieldPark({x,y:y-extra,width,height:extra},sky);sky.restore();
+  }
   c.clearRect(0,0,1600,960);c.fillStyle='#122f43';c.fillRect(0,0,1600,960);c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.scale(scale,verticalScale);c.translate(-camera.x,-camera.y);paintFieldPark(camera);
   // Keep guides readable in CSS pixels on a phone instead of shrinking them
   // with the 1600px drawing surface or the pulled-back field camera.
@@ -639,7 +740,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    c.beginPath();c.moveTo(-7,-6);c.lineTo(2,0);c.lineTo(-7,6);c.closePath();c.fillStyle='#b6f8ff';c.fill();c.strokeStyle='#12465a';c.lineWidth=2;c.stroke();c.restore();
   }
   const freeContact=s.battedFlight&&s.possession==='free'&&!s.throwFromId;
-  if(freeContact){
+  if(freeContact&&!(s.battedFlight.homeRun&&s.clock>=s.battedFlight.wallTime)){
    const turf=fieldProject(s.ball),altitude=s.ball.z??0;
    oval(turf.x,turf.y,(5+Math.min(altitude,35)*.08)*guideUnit,2.5*guideUnit,'#112b3180');
    const age=s.battedFlight.ground?groundImpactAge(s.clock):s.clock-s.battedFlight.landingTime;
@@ -650,37 +751,53 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    }
   }
   const actors=[...s.players.map(p=>({p,q:fieldProject(p.point)})),...s.runners.filter(r=>!r.out||Number.isFinite(r.taggedAt)&&s.clock-r.taggedAt<.45).map(r=>({p:r,q:fieldProject(r.point),runner:true}))].sort((a,b)=>a.q.y-b.q.y);
-  // In close catch views a backup's feet or cap can be all that enters the
-  // frame. Fade those fragments at the edge without hiding a play at a base.
-  const catcher=actors.find(a=>a.p.id===s.fielderId);
-  if(catcher&&s.followAction&&poses.get(s.fielderId)?.action==='catch'&&!s.throwFromId){
+  // The phone viewport can be wider than the tracked camera. Use the
+  // actual drawn rectangle, including any offset to a foot on the bag.
+  if(s.followAction||s.throwTargets){
    for(const actor of actors){
-    if(actor===catcher||actor.runner||actor.p.id===s.activeFielderId||actor.p.id===s.ballOwnerId)continue;
-    const {x,y}=actor.q;
-    const clearance=Math.min(y-camera.y-75,camera.y+camera.height-y+18);
-    actor.visibility=clamp(clearance/45,0,1);
+    const {p,q,runner}=actor;
+    const [a,b]=runner?bounds(liveRunnerPose(s,p),q):playerBounds(s,p,poses.get(p.id),q);
+    if(!a)continue;
+    const gap=Math.min(a.x-camera.x,a.y-camera.y,camera.x+camera.width-b.x,camera.y+camera.height-b.y);
+    actor.clipped=gap<0;
+    actor.bottom=b.y;
+    if(runner||p.fieldAction||p.tagging||p.id===s.ballOwnerId||p.id===selected?.id||
+       (s.possession==='free'&&p.id===s.fielderId)||(s.phase==='throw'&&p.id===s.throwToId))continue;
+    actor.visibility=clamp(gap/(14*guideUnit),0,1);
    }
   }
-  for(const {p,q,runner,visibility=1} of actors){
-   if(visibility<.75)continue;
+  // Put both names below the reach of the tag and its target ring.
+  const tagPair=s.tagMotion&&actors.filter(a=>a.p.id===s.tagMotion.holderId||a.p.id===s.tagMotion.runnerId);
+  const tagBaseline=tagPair?.length===2?Math.max(...tagPair.map(a=>Math.max(a.bottom??a.q.y,a.q.y+22*guideUnit)))+13*guideUnit:null;
+  for(const {p,q,runner,visibility=1,clipped} of actors){
+   if(visibility<.75||clipped)continue;
    const controlled=selected&&p.id===selected.id;
    const name=(controlled?'YOU · ':'')+(p.name??s.runnerNames?.[p.id]??'Runner');
    if(panorama&&!controlled&&!runner&&!s.canThrow&&s.moveEnabled)continue;
    const label=name+(p.fieldAction&&!poses.has(p.id)?' · '+p.fieldAction.kind.toUpperCase():'');
-   const crowded=actors.some(other=>other.runner!==runner&&Math.abs(other.q.x-q.x)<26*guideUnit&&Math.abs(other.q.y-q.y)<34*guideUnit);
+   const crowded=actors.some(other=>other.visibility!==0&&other.runner!==runner&&Math.abs(other.q.x-q.x)<26*guideUnit&&Math.abs(other.q.y-q.y)<34*guideUnit);
    const labelX=crowded?q.x+(runner?-16:16)*guideUnit:q.x;
-   const labelY=q.y+(controlled?25:15)*guideUnit;
+   const labelY=crowded&&tagBaseline!==null&&tagPair.some(a=>a.p.id===p.id)?tagBaseline:q.y+(controlled?25:15)*guideUnit;
+   if(labelY+5*guideUnit>camera.y+camera.height||labelY-14*guideUnit<camera.y)continue;
    c.font='bold '+(controlled?12:10)*guideUnit+'px system-ui';c.textAlign=crowded?(runner?'right':'left'):'center';
    c.lineJoin='round';c.lineWidth=2.4*guideUnit;c.strokeStyle='#102c40';c.strokeText(label,labelX,labelY);
    c.fillStyle=controlled?'#b6f8ff':'#fff';c.fillText(label,labelX,labelY);c.textAlign='start';
   }
+  const trackingRadius=freeContact?Math.max(4.5,4.3*guideUnit):
+   s.phase==='throw'?Math.max(4.5,3.8*guideUnit):4.5;
+  const radius=fieldBallRadius(s,poses,b,trackingRadius);
+  // The receiver's glove faces the outfield. As a deep return arrives,
+  // the jersey and forearm must obscure the ball on the far side.
+  const behindReceiver=poses.get(s.throwToId)?.pocketBehindBody&&
+   (s.phase==='throw'&&s.throwProgress>.975||s.ballOwnerId===s.throwToId);
   for(const {p,q,runner,visibility=1}of actors){
    if(!visibility)continue;
    if(visibility<1){c.save();c.globalAlpha*=visibility;}
    const pose=runner?liveRunnerPose(s,p):poses.get(p.id);oval(q.x,q.y,18,5,'#153a3e35');
+   if(behindReceiver&&p.id===s.throwToId)ball(b.x,b.y,radius);
    if(pose&&art[fieldPoseDefinition(pose).asset]){const a=fieldPoseDefinition(pose),k=art[a.asset].naturalWidth/(a.sourceWidth??1536),foot=poseGround(pose,p);sprite(art[a.asset],a.rect.map(n=>n*k),a.anchor.map(n=>n*k),[foot.x,foot.y],(a.scale??LIVE_FIELD_SCALE)/k,a.mask?.map(p=>p.map(n=>n*k)));}
    // A neutral position figure can identify the fielder without owning the ball.
-   else if(runner||!paintFieldFigure(fieldIdentityPose(p,s.ball.y>p.point.y),q,84)){
+   else if(runner||!paintFieldFigure(fieldIdentityPose(p,s.ball.y>p.point.y),q,identityHeight(p))){
     const coral=p.id.startsWith('coral-club-');
     // Position markers normally have a minimum touch-screen reading size.
     // A defender at the ball should also grow with the close camera.
@@ -705,7 +822,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   if(freeContact&&!s.reducedMotion&&s.clock>0){
    // Sample elapsed flight in field coordinates so the streak stays on the
    // same path as the ball when the camera pans or zooms.
-   const duration=s.battedFlight.ground?.09:s.flightType==='Fly ball'?.38:.14;
+   const duration=s.battedFlight.ground?.13:s.flightType==='Fly ball'?.38:.18;
    const projection=battedHeightScale(s.battedFlight),turf=fieldProject(s.ball);
    const dx=b.x-turf.x,dy=b.y-(turf.y-s.ball.z*projection);
    c.save();c.lineCap='round';c.strokeStyle='#fff3b7';
@@ -713,23 +830,45 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
    for(let i=0;i<=8;i++){
     const q=i/8,at=battedBallAt(s.battedFlight,Math.max(0,s.clock-duration*(1-q)));
     const straight=s.flightType==='Line drive'&&s.phase==='airborne'&&s.battedFlight.wallTime==null;
-    const to=straight?lineDrivePoint(s,Math.max(0,s.clock-duration*(1-q)),at):fieldProject(at);
-    if(!straight){to.x+=dx*q*q;to.y+=dy*q*q-at.z*projection;}
-    if(from){c.globalAlpha=.09+.62*q;c.lineWidth=(1+1.8*q)*guideUnit;c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);c.stroke();}
+    const wall=s.battedFlight.wallTime!=null&&!s.airCatch;
+    const time=Math.max(0,s.clock-duration*(1-q));
+    const to=straight?lineDrivePoint(s,time,at):wall?wallFlightPoint(s.battedFlight,time,at):fieldProject(at);
+    if(!straight&&!wall){to.x+=dx*q*q;to.y+=dy*q*q-at.z*projection;}
+    if(from){
+     c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);
+     c.globalAlpha=.42*q;c.strokeStyle='#f6a125';c.lineWidth=7*q*guideUnit;c.stroke();
+     c.globalAlpha=.85*q;c.strokeStyle='#fffbe4';c.lineWidth=(.6+2.5*q)*guideUnit;c.stroke();
+    }
     from=to;
    }
    c.restore();
   }
-  const ballInCatchersMitt=s.tagUpRunnerId&&s.throwToId&&s.ballOwnerId===s.throwToId;
-  if(!ballInCatchersMitt&&!fieldBallIsPainted(s,poses)){
-   const trackingRadius=freeContact?Math.max(4.5,3.4*guideUnit):4.5;
-   ball(b.x,b.y,fieldBallRadius(s,poses,b,trackingRadius));
+  if(!behindReceiver&&!fieldBallIsPainted(s,poses)){
+   if(freeContact||s.phase==='throw')oval(b.x,b.y,radius*1.26,radius*1.26,'#142c47bd');
+   ball(b.x,b.y,radius);
+  }
+  // Mark the exact pocket on arrival, including a catch behind the torso.
+  // A ball stitched into a drawing must never get a second white center.
+  const arrival=s.ballOwnerId===s.throwToId?s.throwCatchAt:s.airCatch?s.catchAt:s.fieldingTouchAt;
+  const elapsed=s.clock-arrival;
+  if(s.ballOwnerId&&Number.isFinite(arrival)&&elapsed>=0&&elapsed<.24&&!s.reducedMotion){
+   const q=elapsed/.24;
+   c.save();c.globalAlpha=1-q;c.lineWidth=2*guideUnit;c.strokeStyle='#fff3a0';
+   c.beginPath();c.arc(b.x,b.y,(7+q*14)*guideUnit,0,Math.PI*2);c.stroke();c.restore();
+  }
+  // When the camera follows a runner after possession, point back to the
+  // ball holder instead of drawing a second ball on the edge of the field.
+  if(s.ballOwnerId&&(b.x<camera.x||b.y<camera.y||b.x>camera.x+width||b.y>camera.y+height)){
+   const pad=20*guideUnit;
+   const x=clamp(b.x,camera.x+pad,camera.x+width-pad),y=clamp(b.y,camera.y+pad,camera.y+height-pad);
+   c.save();c.translate(x,y);c.rotate(Math.atan2(b.y-y,b.x-x));c.scale(guideUnit,guideUnit);
+   oval(0,0,10,10,'#102940da');c.fillStyle='#ffdb68';
+   c.beginPath();c.moveTo(17,0);c.lineTo(10,-5);c.lineTo(10,5);c.closePath();c.fill();
+   oval(0,0,4,4,'#fff');c.restore();
   }
   if(s.tagPoint){const tag=fieldProject(s.tagPoint);c.strokeStyle='#ffd461';c.lineWidth=3;c.beginPath();c.arc(tag.x,tag.y,18,0,Math.PI*2);c.stroke();}c.restore();
   if(s.call&&s.showCall!==false){c.fillStyle='#153a4bed';c.fillRect(40,140,360,65);c.fillStyle='white';c.font='bold 30px system-ui';c.textAlign='center';c.fillText(s.call==='homerun'?'HOME RUN':s.airCatch?'CAUGHT · OUT':s.playType==='doubleplay'?'DOUBLE PLAY':s.playType==='tripleplay'?'TRIPLE PLAY':s.call==='out'?'OUT':s.call==='safe'?'SAFE':s.canTag?'TAG RUNNER':'NO FORCE',220,184);c.textAlign='start';}
   if(s.showReviewNotice!==false){c.fillStyle='#153a4bdc';c.fillRect(440,850,720,42);c.fillStyle='white';c.font='20px system-ui';c.textAlign='center';c.fillText('Character views still in progress use named markers',800,878);c.textAlign='start';}
-  if(s.reducedMotion)fieldTransitionImage=null;
-  if(fieldTransitionImage){const q=clamp((s.clock-fieldTransitionStart)/.38,0,1);if(q>=1||s.clock<fieldTransitionStart)fieldTransitionImage=null;else{c.save();c.beginPath();c.rect(0,0,1600,viewHeight);c.clip();c.globalAlpha=1-q;const fit=Math.min(1,1600/960/ratio),w=1600*fit*(1-.1*q),h=w*ratio*960/1600;c.drawImage(fieldTransitionImage,(1600-w)/2,(viewHeight-h)/2,w,h);c.restore();}}
   drawPositionMap(s.players,s.ballOwnerId??(s.phase==='throw'?s.throwToId:s.activeFielderId??s.fielderId),{x:(b.x-camera.x)*scale,y:(b.y-camera.y)*verticalScale});
  }
  function paintFittedSwing(img,p,fit){
@@ -772,7 +911,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   c.restore();return true;
  }
  function drawPitching(s){if(mapCanvas)mapCanvas.hidden=true;
-  lastView='pitch';fieldTransitionImage=null;fieldCameraTracker.reset();lastFieldCamera=null;
+  fieldCameraTracker.reset();lastFieldCamera=null;
   c.clearRect(0,0,1600,960);
   // Approved composition supplies scenery only; all actors/ball remain live.
   const park=s.pitcherId==='coral-club-emma'?art.defenseEmmaMoundPark:art.defensePitchPark;if(!park)return;
@@ -809,7 +948,7 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   // The pitch travels away from this camera. Paint it behind the foreground
   // pitcher so a hidden release hand cannot put a ball over the head/jersey.
   if(s.phase==='flight'&&s.pitch){const p=pitchingPosition(s.pitch,s.elapsed,s.pitcherHand);ball(p.x,p.y,p.r);}
-  if(s.phase==='hit'&&s.pitch){const at=pitchingContactBall(s);ball(at.x,at.y,at.r);}
+
   const delivery=(['pitch-ready','ready','intro'].includes(s.phase)?defensivePitcherIdle(s.pitcherId,s.pitcherHand):null)??defensivePitcherPose(s.pitcherId,s.pitcherHand,defensivePitcherFrame(s));
   if(delivery){
    oval(delivery.world[0],delivery.world[1]+3,48,9,'#173b3e26');
@@ -818,13 +957,15 @@ export function createSceneRenderer(canvas,mapCanvas=null,panorama=null){const c
   }
   else c.fillText(s.pitcherName+' · '+s.pitcherHand+'HP',400,810);
   c.textAlign='start';
-  if(s.phase!=='hit'){
+  const struck=s.phase==='hit'||s.phase==='result'&&s.pitchOutcome?.kind==='foul';
+  if(struck)contactGraphics(s,true);
+  else{
    const z=PITCHING_GEOMETRY.zone;c.strokeStyle='#fff9';c.lineWidth=3;c.strokeRect(z.x-z.rx,z.y-z.ry,z.rx*2,z.ry*2);
    const tx=z.x-s.aim.x*z.rx,ty=z.y-s.aim.y*z.ry;c.strokeStyle='white';c.beginPath();c.arc(tx,ty,28,0,Math.PI*2);c.stroke();
   }
   // A received/taken pitch is no longer in free flight. Do not teleport its
   // visible ball from the actual target to an unrelated fixed glove landmark.
-  if(s.liveDefense)drawPositionMap(startingDefense.get(s.pitcherId),s.pitcherId);
+  if(s.liveDefense&&!struck)drawPositionMap(startingDefense.get(s.pitcherId),s.pitcherId);
  }
  function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*1600/r.width,y:(e.clientY-r.top)*960/r.height};}
  return {ready,prepareBatter,prepareVenue,prepareDefense,prepareOpposing,draw,drawDefense,drawPitching,point,get metrics(){return{...bank.metrics,defenseCamera:lastFieldCamera};}};

@@ -8,7 +8,9 @@ test('the venue belongs to the home team regardless of the chosen player team',(
  assert.equal(venueName(TEAMS[0]),'Coral Field');assert.equal(HOME_VENUES['sand-dunes'],'Sand Dunes Field');assert.ok(Object.values(HOME_VENUES).every(n=>/ (Stadium|Field|Park)$/.test(n)));
 });
 test('batting contact enters the same defensive controller and applies a completed play once',()=>{
- const g=new DeviceGame();g.start();reach(g,'flight');g.setAim(g.pitch.x,g.pitch.y);while(g.elapsed<g.pitch.duration-SWING_LEAD-.005)g.step(.005);assert.equal(g.swing(),true);assert.equal(g.swing(),false);reach(g,'field');assert.ok(g.defense);reach(g,'review');assert.equal(g.inning.events.length,1);assert.ok(['single','groundout','fielderschoice','flyout','homerun'].includes(g.event.kind));g.step(10);assert.equal(g.inning.events.length,1);
+ const g=new DeviceGame();g.start();reach(g,'flight');g.setAim(g.pitch.x,g.pitch.y);while(g.elapsed<g.pitch.duration-SWING_LEAD-.005)g.step(.005);assert.equal(g.swing(),true);assert.equal(g.swing(),false);reach(g,'field');assert.ok(g.defense);reach(g,'review');assert.equal(g.inning.events.length,1);
+ assert.equal(g.event.kind,'double');assert.deepEqual(g.match.bases,[null,'coral-club-emma',null]);
+ g.step(10);assert.equal(g.inning.events.length,1);
 });
 test('pause is idempotent and resume preserves pitch time and contact input',()=>{
  const g=new DeviceGame();g.start();reach(g,'flight');g.step(.1);const elapsed=g.elapsed;g.pause();g.pause();for(let i=0;i<100;i++)g.step(.05);assert.equal(g.elapsed,elapsed);assert.equal(g.swing(),false);g.resume();g.step(.02);assert.ok(g.elapsed>elapsed);

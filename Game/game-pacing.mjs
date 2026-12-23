@@ -9,6 +9,9 @@ export class GamePacing{
 export function automaticPitchDelay(game){
  if(game.phase!=='review'||!game.atBat||!game.event)return null;
  if(game.match.over||game.event.halfEnded)return 2.2;
+ if(game.event.kind==='foul')return 1.05;
+ if(['strikeout','homerun'].includes(game.event.kind)||['doubleplay','tripleplay'].includes(game.event.playType)||game.event.diving||game.event.pickupAction==='dive')return game.atBat.userBatting?1.6:1.3;
+ if(game.event.steal&&!game.event.atBatEnded)return 1.05;
  if(game.atBat.userBatting)return game.event.atBatEnded?1.6:1.05;
  return game.event.atBatEnded?1.0:0.65;
 }

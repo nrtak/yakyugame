@@ -11,7 +11,12 @@ export const PRACTICE_CAPTAINS=[
 // series progress or an unfinished match checkpoint.
 export class CaptainBattingPractice extends BattingScene{
  constructor(id,seed=73){super(seed);this.player=PRACTICE_CAPTAINS.find(p=>p.id===id);if(!this.player)throw Error('Unknown practice captain');}
- finish(result){super.finish(result);this.phase='result';}
+ finish(result){
+  const previousOuts=this.outs;
+  super.finish(result);
+  if(this.outs>previousOuts)this.result.strikeout=true;
+  this.phase='result';
+ }
  setAim(x,y){if(Number.isFinite(x)&&Number.isFinite(y))super.setAim(x,y);}
  step(dt){if(!Number.isFinite(dt)||dt<0)throw Error('Invalid practice time');super.step(dt);}
  sceneState(){return{...this,liveDefense:true,batterId:this.player.id,batterName:this.player.name,batterHand:this.player.bats,pitcherId:'navy-stars-ryan',homeTeamId:'navy-stars',venue:'Navy Stadium',pitch:this.pitch};}

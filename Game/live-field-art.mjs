@@ -1,12 +1,12 @@
 import {battedBallAt} from './batted-ball.mjs';
 import {approvedFieldPose,APPROVED_FIELD_CAST,FIELD_STANDBY_CAST} from './field-atlas.mjs';
 import {CATCHER_CAST,catcherFieldPose} from './opposing-art.mjs';
-import {fieldLocomotionPose,fieldActionPose} from './field-motion.mjs';
+import {fieldLocomotionPose,fieldActionPose,fieldMotionDirection,RIG_FIELD_CAST,rearFieldRun} from './field-motion.mjs';
 import {fieldControlPose} from './field-control-art.mjs';
 import {fieldThrowPose} from './field-throw-art.mjs';
 import {fieldReceivePose} from './field-receive-art.mjs';
 import {fieldRelayPose} from './field-relay-art.mjs';
-import {secondBasePose} from './second-base-art.mjs';
+import {secondBasePose,baseCoveragePose} from './second-base-art.mjs';
 import {secondPivotPose} from './second-pivot-art.mjs';
 import {fieldProject} from './field-camera.mjs';
 import {CATCH_CLIPS,CATCH_FRAME_SIZE} from './field-catch-data.mjs';
@@ -23,6 +23,20 @@ export const LIVE_FIELD_POSES={
  miaCatch:{asset:'flyFielder',rect:[0,0,545,1024],anchor:[280,960],glove:[345,100]}
 };
 export const LIVE_FIELD_SCALE=.14;
+// Keep the neutral drawing and its glove in the same coordinate system.
+// A standing figure still does not count as a dedicated movement clip.
+export function identityHeight(p){return p.position==='C'?84:112;}
+export function fieldIdentityPose(p,rear=false){
+ const views=FIELD_STANDBY_CAST[p.id];
+ if(p.position==='C')return rear?views?.rear:catcherFieldPose(p.id,p.throws,'receive');
+ return (rear&&views?.rear)||views?.front||approvedFieldPose(p.id,p.throws,'ready');
+}
+function neutralPocket(p){
+ if(!p?.position)return null;
+ const pose=fieldIdentityPose(p);
+ if(!pose?.glove)return null;
+ return {...pose,scale:identityHeight(p)/pose.rect[3]};
+}
 export const fieldPoseDefinition=pose=>typeof pose==='string'?LIVE_FIELD_POSES[pose]:pose;
 export function poseGround(pose,p){const f=fieldPoseDefinition(pose),bag=f?.originBagPoint??(f?.bagFoot&&p.bagContact);return fieldProject(bag?{x:bag.x+(f.bagGroundOffset?.x??0),y:bag.y+(f.bagGroundOffset?.y??0)}:p.point);}
 // The receiver may still be running from the other side of the thrower.
@@ -36,11 +50,11 @@ function movingFieldPose(s,p,pose){
  const motion=p.motion;
  if(!motion)return null;
  if(motion.y>0&&motion.x>0&&Math.abs(motion.x-motion.y)<=(motion.x+motion.y)*Math.tan(Math.PI/8)){
-  return pose(secondStride?'runRearRightB':'runRearRightA');
+  return pose(secondStride?'runRearRightB':'runRearRightA')??rearFieldRun(s,p);
  }
  // A lateral chase can use the player's own forward steps while tracking the plate.
- if(motion.y<0||(motion.y===0&&motion.x&&p.position))return pose(secondStride?'runB':'runA');
- return null;
+ if(motion.y<0||(motion.x&&p.position&&motion.y<Math.abs(motion.x)*Math.tan(Math.PI/8)))return pose(secondStride?'runB':'runA');
+ return rearFieldRun(s,p);
 }
 function fieldStandbyPose(s,p){
  const views=FIELD_STANDBY_CAST[p.id];
@@ -55,6 +69,25 @@ function fieldStandbyPose(s,p){
 
 export function liveFieldPose(s,p){
  return fieldPlayPose(s,p)??fieldStandbyPose(s,p);
+}
+// When a deep return arrives outside the two authored stretches, keep
+// the receiver facing the outfield through possession. This is a ready
+// stance with a registered pocket, not an additional stretch animation.
+function returnToFirstStance(s,p){
+ if(p.position!=='1B'||p.covering!=='1B'||!p.bagContact||p.moving||p.tagging||p.fieldAction||
+    s.target!=='1B'||p.id!==s.throwToId||p.id===s.throwFromId||!s.throwStart||
+    !['throw','received','secured','complete'].includes(s.phase))return null;
+ const clip=RIG_FIELD_CAST[p.id];
+ if(!clip||clip.teamId!==s.teamId||p.throws!==clip.throws||p.gloveHand!==clip.gloveHand)return null;
+ const direction={x:s.throwStart.x-p.point.x,y:s.throwStart.y-p.point.y};
+ if(direction.y<=Math.abs(direction.x)||direction.y<3)return null;
+ const key=fieldMotionDirection(direction),camera=clip.directions[key];
+ const f=clip.frames.find(frame=>frame.direction===key&&frame.action==='ready');
+ if(!camera||!f)return null;
+ const [x,y]=f.cell,at=point=>[x+point[0],y+point[1]];
+ return {asset:clip.asset,sourceWidth:clip.atlasSize[0],rect:f.cell,anchor:at(camera.root),
+  glove:at(f.glove),hand:at(f.hand),scale:clip.scale,action:'ready',camera:key,
+  source:'outfield-return-ready',pocketBehindBody:true,throws:p.throws,gloveHand:p.gloveHand};
 }
 function driveGlove(s,id){
  if(s.flightType!=='Line drive'||!s.driveMeet||s.battedFlight?.wallTime!=null)return null;
@@ -71,11 +104,14 @@ function driveGlove(s,id){
  return receive?{...receive,action:'catch',source:'painted-line-catch'}:null;
 }
 function frontBagCatch(s,p){
- if(!CATCH_CLIPS[p.id]?.planted||p.position!=='1B'||p.covering!=='1B'||!p.bagContact||
+ const second=p.position==='2B'&&p.covering==='2B'&&s.target==='2B';
+ const third=['SS','3B'].includes(p.position)&&p.covering==='3B'&&s.target==='3B';
+ if(!(second||third||CATCH_CLIPS[p.id]?.planted&&p.position==='1B'&&p.covering==='1B')||!p.bagContact||
     p.moving||s.throwToId!==p.id||!s.throwStart||!Number.isFinite(s.throwCatchAt)||
     !['throw','received','secured','complete'].includes(s.phase))return null;
  const dx=s.throwStart.x-p.bagContact.x,dy=s.throwStart.y-p.bagContact.y;
- if(dx>=0||dy>=0||Math.abs(dx-dy)>Math.abs(dx+dy)*Math.tan(Math.PI/8))return null;
+ const angle=Math.atan2(dx,-dy)*180/Math.PI;
+ if(Math.abs(angle-(second?0:third?45:-45))>22.5)return null;
  const state={...s,flightType:null,moveEnabled:false,airCatch:s.phase!=='throw',catchAt:s.throwCatchAt};
  const pose=flyCatchPose(state,p);
  if(!pose)return null;
@@ -107,13 +143,17 @@ function fieldPlayPose(s,p){
  }
  const pivot=secondPivotPose(s,p);if(pivot)return pivot;
  const second=secondBasePose(s,p);if(second)return second;
+ const cover=baseCoveragePose(s,p);if(cover)return cover;
  if(p.tagging)return null;
  const relay=fieldRelayPose(s,p);if(relay)return relay;
  const receiving=fieldReceivePose(s,p);if(receiving)return receiving;
  const front=frontBagCatch(s,p);if(front)return front;
+ const deepReturn=returnToFirstStance(s,p);if(deepReturn)return deepReturn;
  if(CATCHER_CAST[p.id]&&p.id.startsWith(s.teamId+'-')&&p.throws==='R'){
+  if(p.moving)return rearFieldRun(s,p);
   const receiver=s.players.find(x=>x.id===s.throwToId);
-  if(s.throwFromId===p.id&&['transfer','throw'].includes(s.phase))return throwsRight(s,p,receiver)?catcherFieldPose(p.id,p.throws,s.phase==='throw'?'throw':'transfer'):null;
+  if(s.throwFromId===p.id&&s.phase==='transfer')return catcherFieldPose(p.id,p.throws,'transfer');
+  if(s.throwFromId===p.id&&s.phase==='throw')return throwsRight(s,p,receiver)?catcherFieldPose(p.id,p.throws,'throw'):null;
   return s.ballOwnerId===p.id&&s.ball.y<=p.point.y+3?catcherFieldPose(p.id,p.throws,'transfer'):null;
  }
  if(APPROVED_FIELD_CAST[p.id]&&p.id.startsWith(s.teamId+'-')){
@@ -136,6 +176,9 @@ function fieldPlayPose(s,p){
   }
   const holdingCatch=s.phase==='secured'&&s.possession==='receiving-glove'&&s.ballOwnerId===p.id;
   if(s.throwToId===p.id&&s.throwFromId!==p.id&&p.bagContact&&(['throw','received','complete'].includes(s.phase)||holdingCatch)){
+   if(p.position==='P'&&p.covering==='1B'&&s.ballOwnerId===p.id&&s.throwCatchAt-p.motionEndAt<.16){
+    const stop=fieldLocomotionPose(s,p);if(stop)return stop;
+   }
    const from=s.players.find(x=>x.id===s.throwFromId),receive=pose('receive');
    const supportedBase=!receive?.bases||receive.bases.includes(p.covering??s.target);
    const supportedOrigin=!receive?.fromPositions||receive.fromPositions.includes(from?.position);
@@ -170,7 +213,15 @@ function fieldPlayPose(s,p){
    }
    return pose(s.phase==='transfer'?'transfer':'throw');
   }
-  if(p.id===s.fielderId&&s.phase==='gather')return pose('gather');
+  if(p.id===s.fielderId&&s.phase==='gather'){
+   // Bring the glove up between the knees before the hands meet at the chest.
+   // Both cleats remain planted. This is still glove possession.
+   if(s.ballOwnerId===p.id&&!p.moving&&s.clock>=s.fieldingTouchAt+.085){
+    const rise=pose('ready');
+    if(rise)return {...rise,action:'secure',source:'painted-ground-rise'};
+   }
+   return pose('gather');
+  }
   if(s.ballOwnerId===p.id)return pose('transfer');
   if(p.moving)return movingFieldPose(s,p,pose);
   return fieldLocomotionPose(s,p)??(s.ball.y<=p.point.y+3?pose('ready'):null);
@@ -229,8 +280,25 @@ export function lineDrivePoint(s,time,ball){
  const clear={x:ground.x,y:ground.y-55*(1-travel)};
  return{x:clear.x+(incoming.x-clear.x)*meet.weight,y:clear.y+(incoming.y-clear.y)*meet.weight};
 }
+// Fielders are drawn at close-up scale even at the warning track. Match
+// the visible rail to that scale without changing the flight or the call.
+export const WALL_HEIGHT=112;
+export function wallFlightPoint(f,time,ball){
+ const p=fieldProject(ball),scale=battedHeightScale(f);
+ const distance=Math.hypot(ball.x,ball.y),u=Math.max(0,Math.min(1,(distance/f.fence.distance-.35)/.65));
+ const lift=(WALL_HEIGHT+(f.homeRun?12:0)-f.fence.height*scale)*u*u*(3-2*u);
+ const y=p.y-ball.z*scale-lift*Math.min(1,ball.z/f.fence.height);
+ if(!f.homeRun||time<=f.wallTime)return {x:p.x,y};
+ // Carry the ball into the seats after it clears the rail. A shallow
+ // home run must not appear to fall back down the face of the wall.
+ const beyond=Math.max(0,Math.min(1,(time-f.wallTime)/.62));
+ const clearance=Math.max(0,ball.z-f.fence.height)*scale;
+ const visible=Math.max(clearance,44*beyond*(2-beyond));
+ return {x:p.x,y:p.y-WALL_HEIGHT-visible-12};
+}
 export function liveBallPoint(s,poses){
  const ground=fieldProject(s.ball),heightScale=s.possession==='free'?battedHeightScale(s.battedFlight):1.2;
+ if(s.possession==='free'&&s.battedFlight?.wallTime!=null&&!s.airCatch&&(s.battedFlight.homeRun||s.clock<=s.battedFlight.wallTime||s.ball.z>0))return wallFlightPoint(s.battedFlight,s.clock,s.ball);
  if(s.possession==='free'&&s.flightType==='Line drive'&&s.phase==='airborne'&&s.battedFlight&&s.battedFlight.wallTime==null)return lineDrivePoint(s,s.clock,s.ball);
  const pickup=poses.get(s.fielderId);
  if(s.phase==='approach'&&pickup?.action==='gather'&&Number.isFinite(pickup.contactAt)){
@@ -238,12 +306,24 @@ export function liveBallPoint(s,poses){
   const q=Math.max(0,Math.min(1,1-(pickup.contactAt-s.clock)/.12)),blend=q*q*(3-2*q);
   return{x:ground.x+(at.x-ground.x)*blend,y:ground.y-s.ball.z*heightScale+(at.y-ground.y+s.ball.z*heightScale)*blend};
  }
- if(s.phase==='tag'){const actor=s.players.find(p=>p.id===s.ballOwnerId),pose=poses.get(actor?.id);if(pose?.source==='shared-3d-second-base')return poseLandmark(pose,poseGround(pose,actor));return{x:ground.x,y:ground.y-s.ball.z*heightScale};}
+ if(s.phase==='tag'){const actor=s.players.find(p=>p.id===s.ballOwnerId),pose=poses.get(actor?.id);if(pose?.source==='shared-3d-second-base'||pose?.source==='defensive-base'||pose?.source==='defensive-left')return poseLandmark(pose,poseGround(pose,actor));return{x:ground.x,y:ground.y-s.ball.z*heightScale};}
  if(s.phase==='airborne'&&s.airCatch&&s.fielderId==='navy-stars-mia'&&poses.get(s.fielderId)==='miaCatch'){
   const q=Math.min(1,s.clock/s.catchAt),offset=poseLandmark('miaCatch',{x:0,y:0});
   return{x:ground.x+offset.x*q**4,y:ground.y-s.ball.z*heightScale+(offset.y+(s.catchHeight??6)*heightScale)*q**4};
  }
  const incoming=poses.get(s.fielderId);
+ // A chasing fielder can still be running until the last few ticks. Aim
+ // at the committed catch pocket throughout the descent so the ball does
+ // not change course when the run drawing gives way to the open glove.
+ if(s.phase==='airborne'&&s.airCatch&&s.flightType==='Fly ball'&&Number.isFinite(s.catchAt)&&s.clock>=s.catchAt-.5){
+  const actor=s.players.find(p=>p.id===s.fielderId);
+  const pose=actor&&!actor.fieldAction&&flyCatchPose({...s,clock:s.catchAt},actor);
+  if(pose){
+   const pocket=poseLandmark(pose,ground),height=s.catchHeight??6;
+   const t=Math.max(0,Math.min(1,1+(s.clock-s.catchAt)/.5)),blend=t*t*(3-2*t);
+   return{x:ground.x+(pocket.x-ground.x)*blend,y:ground.y-s.ball.z*heightScale+(pocket.y-ground.y+height*heightScale)*blend};
+  }
+ }
  if(s.phase==='airborne'&&incoming?.source==='painted-fly-catch'){
   const contact=s.moveEnabled?s.catchReachAt??s.landingAt:s.catchAt;
   const t=Math.min(1,Math.max(0,1+(s.clock-contact)/.50)),blend=t*t*(3-2*t);
@@ -264,9 +344,11 @@ export function liveBallPoint(s,poses){
   const q=Math.min(1,s.clock/s.catchAt),fielder=s.players.find(p=>p.id===s.fielderId),at=poseLandmark(incoming,fieldProject(fielder.point));
   return{x:ground.x+(at.x-ground.x)*q**8,y:ground.y-s.ball.z*heightScale+(at.y-ground.y+s.ball.z*heightScale)*q**8};
  }
- if(s.possession!=='free'&&s.ballOwnerId&&poses.has(s.ballOwnerId)){
-  const p=s.players.find(p=>p.id===s.ballOwnerId),pose=poses.get(p.id);
-  return poseLandmark(pose,poseGround(pose,p),pose.ballLandmark??(pose.containsBall||s.possession==='throwing-hand'?'hand':'glove'));
+ if(s.possession!=='free'&&s.ballOwnerId){
+  const p=s.players?.find(p=>p.id===s.ballOwnerId);
+  if(!p)return{x:ground.x,y:ground.y-s.ball.z*heightScale};
+  const pose=poses.get(p.id)??(s.possession!=='throwing-hand'&&s.ball.y<=p.point.y?neutralPocket(p):null);
+  if(pose)return poseLandmark(pose,poseGround(pose,p),pose.ballLandmark??(pose.containsBall||s.possession==='throwing-hand'?'hand':'glove'));
  }
  if(s.phase==='throw'){
   const q=s.throwProgress,from=s.players.find(p=>p.id===s.throwFromId),to=s.players.find(p=>p.id===s.throwToId);
@@ -274,14 +356,15 @@ export function liveBallPoint(s,poses){
   const a=frozen?{x:frozen.x+launch.releaseOffset[0],y:frozen.y+launch.releaseOffset[1]}:launch?poseLandmark(launch,poseGround(launch,from),'hand'):fieldProject(s.throwStart??from?.point??s.ball);
   if(!launch)a.y-=from?.position==='C'?60:93;
   let receiving=poses.get(to?.id),receiver=to;
-  if(to?.moving&&s.throwEnd&&Number.isFinite(s.throwCatchAt)){
+  if(to&&(to.moving||!receiving)&&s.throwEnd&&Number.isFinite(s.throwCatchAt)){
    // Target the glove at the interception point, even if the fielder will
    // still be running when the ball arrives.
    const moving=s.throwCatchAt<to.motionEndAt;
    receiver={...to,point:s.throwEnd,moving,bagContact:moving?null:BASE_POINTS[to.covering]};
-   const caught={...s,clock:s.throwCatchAt,phase:'received',possession:'receiving-glove',ballOwnerId:to.id};
+   const caught={...s,clock:s.throwCatchAt,phase:'received',possession:'receiving-glove',ballOwnerId:to.id,ball:{...s.throwEnd,z:4}};
    receiving=liveFieldPose(caught,receiver);
   }
+  receiving??=neutralPocket(receiver);
   const foot=receiving?poseGround(receiving,receiver):fieldProject(s.throwEnd??to?.point??s.ball);
   const b=receiving?.catchOffset?{x:foot.x+receiving.catchOffset[0],y:foot.y+receiving.catchOffset[1]}:receiving?poseLandmark(receiving,foot):foot;
   if(!receiving)b.y-=to?.position==='C'?49:70;
@@ -294,10 +377,12 @@ export function liveBallPoint(s,poses){
 // size of the pocket only at a registered glove, in the same field units.
 export function fieldBallRadius(s,poses,ball,trackingRadius){
  const id=s.phase==='throw'?s.throwToId:s.ballOwnerId??s.fielderId;
- const pose=fieldPoseDefinition(poses.get(id));
- if(!pose?.glove||!['catch','receive','secure'].includes(pose.action))return trackingRadius;
- const player=s.players.find(p=>p.id===id);
+ const player=s.players?.find(p=>p.id===id);
  if(!player)return trackingRadius;
+ const live=fieldPoseDefinition(poses.get(id));
+ const seatedAtGlove=s.phase==='throw'||(s.ballOwnerId===id&&s.possession!=='throwing-hand'&&s.phase!=='tag'&&s.ball.y<=player.point.y);
+ const pose=live??(seatedAtGlove?neutralPocket(player):null);
+ if(!pose?.glove||(live&&!pose.pocketBehindBody&&!['catch','receive','secure','gather'].includes(pose.action)))return trackingRadius;
  const pocket=poseLandmark(pose,poseGround(pose,player));
  const distance=Math.hypot(ball.x-pocket.x,ball.y-pocket.y);
  const t=Math.min(1,distance/32);

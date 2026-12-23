@@ -3,7 +3,7 @@ import {createBattedBall,battedBallAt,groundImpactAge,planInterception} from './
 import {FlightDefense} from './flight-defense.mjs';import {createMatch,applyOutcome,TEAMS} from './match-engine.mjs';
 import {gameControls} from './game-controls.mjs';
 import {defenseFeedback} from './game-help.mjs';
-import {battedHeightScale,liveBallPoint,liveFieldPose} from './live-field-art.mjs';
+import {WALL_HEIGHT,liveBallPoint,liveFieldPose} from './live-field-art.mjs';
 import {createDefensiveCameraTracker} from './scene-render.mjs';
 import {fieldProject} from './field-camera.mjs';
 import {liveRunnerPose} from './running-art.mjs';
@@ -71,12 +71,14 @@ test('a home run follows the free ball past the fence through the final call',()
  for(const direction of [-.6,0,.6]){
   const p=new FlightDefense(options({quality:1,launchAngle:35,direction}));
   const wall=p.flight.wallTime;
-  for(const t of [wall-.02,wall+.02,wall+.55,p.finishAt]){
+  for(const t of [wall-.02,wall,wall+.02,wall+.55,p.finishAt]){
    p.step(t-p.clock);
    const s=p.state,ground=fieldProject(s.ball);
    assert.equal(s.ballOwnerId,null);assert.equal(s.possession,'free');
    assert.deepEqual(s.ball,battedBallAt(p.flight,p.clock));
-   assert.deepEqual(liveBallPoint(s,new Map()),{x:ground.x,y:ground.y-s.ball.z*battedHeightScale(p.flight)});
+   const visible=liveBallPoint(s,new Map());
+   assert.equal(visible.x,ground.x);
+   assert.ok(visible.y<ground.y-WALL_HEIGHT,'The home run clears the painted rail and stays in the seats');
    assert.equal(s.canTag,false);assert.equal(s.canThrow,false);
    assert.equal(defenseFeedback(s).possession,p.clock>=wall?'Over the fence':'Ball in play');
   }
@@ -87,6 +89,8 @@ test('a ball below the top of the wall changes from a diving catch to a playable
  const wall=p.flight.wallTime;assert.ok(wall>0&&wall<p.flight.landingTime&&!p.plan.homeRun);
  p.step(wall-.01);assert.equal(p.state.fieldActionLabel,'DIVE');
  p.step(.011);const s=p.state;assert.equal(s.phase,'approach');assert.equal(s.airCatch,false);
+ const point=liveBallPoint(s,new Map()),base=fieldProject(s.ball);
+ assert.ok(point.y>base.y-WALL_HEIGHT&&point.y<base.y,'A rebound hits the face of the wall');
  assert.equal(gameControls({phase:'field',userBatting:false,defense:s}).fieldActionLabel,'SLIDE');
  assert.equal(p.performFieldAction(),true);assert.equal(p.manual.action.kind,'slide');
 });

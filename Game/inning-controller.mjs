@@ -21,9 +21,14 @@ export class InningController {
  step(dt){if(!this.pending)return null;
   if(this.pending instanceof GroundDefense){this.pending.step(dt);if(!this.pending.finished)return null;const outcome={...this.pending.resolution,...(this.pending.pitchKind?{pitchKind:this.pending.pitchKind}:{})};// Record the actual glove on a catch or force, including a switched fielder.
    const play=this.pending;
+   if(play instanceof FlightDefense){
+    outcome.flightType=play.flight.ground?'Ground ball':play.flight.angle<25?'Line drive':'Fly ball';
+    if(play.pickupAction)outcome.pickupAction=play.pickupAction;
+   }
    const gloves=outcome.kind==='flyout'?[play.fielder.id]:(outcome.retired??[]).map(out=>
     out.tag?.holderId??play.throws.find(t=>t.settled&&t.out&&t.runnerId===out.id&&t.base===out.base)?.receiverId
    ).map(id=>id??null);
+   if(outcome.tagUp&&!outcome.tagUp.safe&&play.lastTag?.holderId)gloves.push(play.lastTag.holderId);
    this.pending=null;
    const event=this.pitchResult(outcome);
    if(gloves.some(Boolean)){

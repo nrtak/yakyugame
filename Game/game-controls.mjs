@@ -16,10 +16,13 @@ export function gameControls(game,defense=game.defense){
   guide.heading=defense.call?'PLAY AT HOME':defense.throwFromId?'THROW HOME':'RUNNER TAGGING UP';
   guide.hint=defense.call?'Play at the plate':defense.throwFromId?'Watch the tag at home':defense.canThrow?'Tap Home to throw':'Securing the catch';
  }
- const runnerDecision=defense?.sendHomeAvailable?'Send Home or hold at third':defense?.tagUpRunnerId?'Watch the play at home':null;
+ const caught=defense?.airCatch&&defense.call==='out';
+ const runnerDecision=defense?.sendHomeAvailable?'Send Home or hold at third':defense?.tagUpRunnerId?'Watch the play at home':caught?'The batter is out':null;
+ const battingHeading=defense?.sendHomeAvailable?'RUNNER ON THIRD':defense?.tagUpRunnerId?'PLAY AT HOME':
+  caught?'BALL CAUGHT':defense?.call==='homerun'?'HOME RUN':defense?.phase==='airborne'?'BALL IN PLAY':'RUNNERS ADVANCING';
  return{
   paused:!!game.paused,
-  heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?(defense?.sendHomeAvailable?'RUNNER ON THIRD':defense?.tagUpRunnerId?'PLAY AT HOME':'RUNNERS ADVANCING'):guide.heading):review?'PLAY COMPLETE':batting?'BATTING':'PITCHING',
+  heading:phase==='steal'?'STEAL ATTEMPT':field?(batting?battingHeading:guide.heading):review?(game.event?.kind==='foul'?'FOUL BALL':'PLAY COMPLETE'):batting?'BATTING':'PITCHING',
   hint:field?(game.userBatting?runnerDecision??'Your runners advance automatically':guide.hint):review?(game.match?.over?'Final score':game.event?.halfEnded?'Changing sides':'The pitcher is getting ready for the next pitch'):batting?(game.swingAt!==null?'Swing committed · Watch the play':phase==='flight'?'Tap Swing as the ball arrives':'Aim now · Swing when the ball arrives'):phase==='pitch-ready'?'Choose a pitch · Drag Aim · Tap Pitch':'Pitch in progress · Watch the batter',
   actionVisible,actionEnabled,actionLabel:batting?'SWING':'PITCH',
   actionDetail:batting?(game.swingAt!==null?'SWUNG':phase==='flight'?'':'GET READY'):phase==='pitch-ready'?'TAP TO THROW':phase==='windup'?'WINDUP':phase==='contact'?'IN PLAY':'IN FLIGHT',

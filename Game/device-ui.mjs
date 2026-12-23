@@ -18,8 +18,8 @@ import {GamePacing,automaticPitchDelay} from './game-pacing.mjs';
 import {createDefenseControls,fieldTargetPosition,fieldPointAtTouch,fieldPlayerAtTouch,fieldDirectionFromScreen} from './defense-controls.mjs';
 import {renderMatchCount,renderLineScore} from './scoreboard.mjs';
 import {CaptainBattingPractice,PRACTICE_CAPTAINS} from './batting-practice.mjs';
-import {GameEffects,effectForEvent,isExceptionalFastball,drawPitchSpeedTrail} from './game-effects.mjs';
-const $=id=>document.getElementById(id),canvas=$('field'),ctx=canvas.getContext('2d'),renderer=createSceneRenderer(canvas,$('position-map'),$('panorama'));
+import {GameEffects,effectForEvent,isExceptionalFastball,drawPitchSpeedTrail,playCallFrame,drawPlayCall} from './game-effects.mjs';
+const $=id=>document.getElementById(id),canvas=$('field'),ctx=canvas.getContext('2d'),renderer=createSceneRenderer(canvas,$('position-map'),$('panorama'),$('stadium-top'));
 const pacing=new GamePacing(),defenseControls=createDefenseControls({document,onTrack:()=>{clearFieldMovement();(activity()??game).trackFieldingTarget?.();}});
 for(const option of $('innings').options){
  option.textContent=gameFormatLabel(Number(option.value));
@@ -35,6 +35,7 @@ const effects=new GameEffects(),motionPreference=matchMedia('(prefers-reduced-mo
 // so an old match announcement cannot keep hiding their instructions.
 function clearPlayEffects(){
  effects.clear();
+ $('effects-layer').getContext('2d').clearRect(0,0,1600,960);
  announcedEffect='';
  $('effect-announcement').textContent='';
 }
@@ -153,7 +154,8 @@ function home(){$('effects-layer').getContext('2d').clearRect(0,0,1600,960);clea
 refreshProfile();
 function dot(x,y,r,color){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
 function label(text,x,y,size=22,color='#173747'){ctx.font=`bold ${size}px system-ui`;ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,x,y);ctx.textAlign='start';}
-function pitching(){renderer.drawPitching(game.sceneState());}
+function plateView(session){return {...session.sceneState(),reducedMotion:reduceEffects||motionPreference.matches};}
+function pitching(){renderer.drawPitching(plateView(game));}
 function renderSteals(){const panel=$('steals'),choices=game.stealOptions,active=game.steal&&['windup','flight'].includes(game.phase);panel.hidden=!!activity()||game.paused||!game.userBatting||!choices.length&&!active;if(panel.hidden)return;
  const rows=active?[game.steal]:choices;panel.replaceChildren(...rows.map(o=>{const button=document.createElement('button'),title=document.createElement('b'),hint=document.createElement('small'),queued=game.stealIntent===o.runnerId;button.dataset.runner=o.runnerId;button.disabled=!!active;button.setAttribute('aria-pressed',String(queued||!!active));button.setAttribute('aria-label',(active?'Stealing ':queued?'Cancel steal of ':'Steal ')+(o.to===2?'second':'third')+' with '+o.name);title.textContent=(active?'STEALING ':queued?'QUEUED ':'STEAL ')+(o.to===2?'2ND':'3RD');hint.textContent=o.name+(queued?' · Tap to cancel':'');button.append(title,hint);return button;}));if(!active){const hold=document.createElement('button'),title=document.createElement('b'),hint=document.createElement('small');hold.dataset.hold='true';hold.setAttribute('aria-pressed',String(!game.stealIntent));title.textContent='HOLD';hint.textContent='Stay on base';hold.append(title,hint);panel.append(hold);}}
 function draw(){
@@ -161,13 +163,13 @@ function draw(){
  if(fieldingPractice.activity){fieldingPractice.draw();return;}
  if(storySpotlight.activity){storySpotlight.draw();return;}
  if(competitions.activity){
-  if(competitions.readyToDraw)renderer.draw(competitions.activity.sceneState());
+  if(competitions.readyToDraw)renderer.draw(plateView(competitions.activity));
   return;
  }
- if(practice){renderer.draw(practice.sceneState());return;}
+ if(practice){renderer.draw(plateView(practice));return;}
  if(['field','steal'].includes(game.phase)||(game.phase==='review'&&lastField)){const s=game.defense??lastField;renderer.drawDefense({...s,controlRail:true,reducedMotion:reduceEffects||motionPreference.matches,showCall:false,showReviewNotice:false,followAction:Boolean(s.flightType||s.stealRunnerId),throwTargets:!game.viewingBatting,runnerNames:Object.fromEntries(s.runners.map(r=>[r.id,playerById(r.id).name]))});defenseControls.position(renderer.metrics.defenseCamera,s);return;}
  if(!game.viewingBatting){pitching();return;}
- renderer.draw(game.sceneState());
+ renderer.draw(plateView(game));
 }
 function results(){
  $('story-result').hidden=true;$('player-stats').open=false;
@@ -237,7 +239,7 @@ function update(){
  if(competitions.activity){competitions.update();return;}
  if(practice){updatePractice();return;}
  const m=game.match,field=['field','steal'].includes(game.phase),fieldView=field||game.phase==='review'&&!!lastField,s=game.defense;
- const signature=JSON.stringify([pacing.active,menuPage,preparing,loadError,activeTip,game.phase,game.stealIntent,game.steal?.runnerId,game.paused,game.userBatting,game.swingAt!==null,game.pitchKind,game.batter.id,game.pitcher.id,m.score,m.inning,m.half,m.balls,m.strikes,m.outs,m.over,s?.phase,s?.possession,s?.call,s?.ballOwnerId,s?.throwToId,s?.target,s?.canThrow,s?.activeFielderId,s?.moveEnabled,s?.trackingTarget,s?.canFieldAction,s?.canTag,s?.tagPending,s?.recommendation,s?.playOuts,s?.flightType,s?.sendHomeAvailable,s?.tagUpRunnerId,s?.throwOptions?.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available]),game.event?.title,game.event?.detail]);
+ const signature=JSON.stringify([pacing.active,menuPage,preparing,loadError,activeTip,game.phase,game.stealIntent,game.steal?.runnerId,game.paused,game.userBatting,game.swingAt!==null,game.pitchKind,game.batter.id,game.pitcher.id,m.score,m.inning,m.half,m.balls,m.strikes,m.outs,m.over,s?.phase,s?.possession,s?.call,s?.ballOwnerId,s?.throwToId,s?.target,s?.canThrow,s?.activeFielderId,s?.moveEnabled,s?.trackingTarget,!!s?.moveTarget,s?.canFieldAction,s?.canTag,s?.tagPending,s?.recommendation,s?.playOuts,s?.flightType,s?.sendHomeAvailable,s?.tagUpRunnerId,s?.throwOptions?.map(o=>[o.base,o.force,o.out,o.tagRequired,o.available]),game.event?.title,game.event?.detail]);
  if(signature===uiSignature)return;uiSignature=signature;
  if(m.over&&recordedMatch!==m)results();
  if(!m.over&&!preparing&&matchRunId&&!['menu','final'].includes(game.phase))matchSaves.save(matchProfileId,{runId:matchRunId,series:matchSeries,cup:matchCup,showcase:showcaseId,game});
@@ -288,15 +290,14 @@ function update(){
  }
  if(game.phase==='steal'){message=game.steal.name+' is stealing '+(game.steal.to===2?'second':'third')+' · Watch the catcher’s throw';}else if(game.phase==='field'){const owner=s?.players.find(p=>p.id===s.ballOwnerId),receiver=s?.players.find(p=>p.id===s.throwToId);message=s?.moveEnabled?controls.hint:s?.tagPending?'Ready to tag · Waiting for the runner':s?.canTag&&!game.userBatting?'Tap Tag Runner · A tag is needed for this out':s?.canThrow?(owner?.name??'Fielder')+' has the ball · '+(game.userBatting?'Defense choosing a throw':'Tap a base'+(s.playOuts?' for another out':'')):s?.phase==='airborne'?s.flightType+' · Tracking the ball':s?.phase==='caught'?owner.name+' makes the catch · Runners hold':s?.phase==='homerun'?'Over the fence · Home run':s?.phase==='approach'?'Ball in play · '+s.players.find(p=>p.id===s.fielderId)?.name+' is fielding':s?.phase==='carry'?'Touching the bag':s?.phase==='throw'?'Throw to '+s.target+' · '+receiver?.name+' receiving':(owner?.name??'Fielder')+' securing the ball';}
  else if(game.phase==='review'){
-  const advancing=automaticPitchDelay(game)!==null;
-  const detail=m.over?'Final score':game.event.halfEnded?'Changing sides':advancing?'The pitcher is getting ready…':game.event.detail;
-  message=game.event.title+' · '+detail;
+  const detail=m.over?'Final score':game.event.halfEnded?'Changing sides':game.event.runs?game.event.runs+(game.event.runs===1?' run scores':' runs score'):'';
+  message=game.event.kind==='foul'?(m.strikes===2?'Two strikes':'Strike one'):game.event.title+(detail?' · '+detail:'');
  }
  else if(game.phase==='flight'&&!game.userBatting)message=PITCH_TYPES[game.pitch.kind].name+' · '+PITCH_TYPES[game.pitch.kind].hint;
  if(game.phase==='field'&&s?.sendHomeAvailable)message='Tag up? Your runner holds unless you send them.';
  if(game.phase==='field'&&s?.tagUpRunnerId)message=s.call==='safe'?'Safe at home':s.call==='out'?'Tagged out at home':s.throwFromId?'Play at the plate':game.userBatting?'Runner heading home':'Runner tagging up · Throw home';
  $('message').textContent=loadError||message;$('matchup-error').textContent=loadError;$('matchup-error').hidden=!loadError;
- const feedback=defenseFeedback(field?s:game.phase==='review'?lastField:null);$('possession').hidden=!field;$('possession').textContent=feedback.possession;$('play-call').hidden=!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
+ const feedback=defenseFeedback(field?s:null);$('possession').hidden=!field;$('possession').textContent=feedback.possession;$('play-call').hidden=!feedback.call;$('play-call').textContent=feedback.call;$('play-call').dataset.tone=feedback.tone;
  $('hud').hidden=game.phase==='menu';$('pause').hidden=game.phase==='menu';$('message').hidden=game.phase==='menu';
  if(!field&&game.userBatting&&game.phase!=='review')$('control-hint').hidden=true;
  if(field&&!loadError){
@@ -500,16 +501,29 @@ function frame(now){
  }
  sendFieldInput();
  if(current!==game){
-  current.step(dt);draw();update();requestAnimationFrame(frame);return;
+  current.step(dt);draw();update();
+  if(current===practice||current===competitions.activity){
+   const layer=$('effects-layer');
+   layer.getContext('2d').clearRect(0,0,1600,960);
+   if(current.phase==='result'){
+    const kind=current.result?.strikeout?'strikeout':current.result?.homeRun?'homerun':current.contact?.kind;
+    drawPlayCall(layer,playCallFrame({kind},current.clock),{reducedMotion:reduceEffects||motionPreference.matches,batting:true,leftBatter:current.sceneState().batterHand==='L'});
+   }
+  }
+  requestAnimationFrame(frame);return;
  }
  $('replay-tips').hidden=false;
  if(['field','steal'].includes(game.phase))lastField=game.defense;
  if(pacing.step(dt,{paused:game.paused})&&!preparing)game.step(dt);
  if(game.phase==='flight'&&isExceptionalFastball(game.pitch))effects.play('fastball',{key:'fast-'+game.match.pitchNumber});
  const autoDelay=automaticPitchDelay(game);if(autoDelay!==null&&game.clock>=(storyLine?Math.max(1.95,autoDelay):autoDelay)&&!preparing&&!game.paused&&!loadError&&!pacing.active)prepareAndAdvance();
- draw();update();effects.step(dt,{paused:game.paused});const effectFrame=effects.frame,reducedMotion=reduceEffects||motionPreference.matches;$('effects-layer').getContext('2d').clearRect(0,0,1600,960);
+ // Set the active layout before reading canvas size on a camera cut.
+ update();draw();effects.step(dt,{paused:game.paused});const effectFrame=effects.frame,reducedMotion=reduceEffects||motionPreference.matches;$('effects-layer').getContext('2d').clearRect(0,0,1600,960);
  if(!reducedMotion&&game.viewingBatting&&game.phase==='flight'&&isExceptionalFastball(game.pitch))drawPitchSpeedTrail($('effects-layer'),Array.from({length:6},(_,i)=>pitchPosition(game.pitch,Math.max(0,game.elapsed-(5-i)*.012),game.renderPitcher.id)));
- const announcement=storyLine&&game.phase==='review'&&!game.paused&&!loadError?(effectFrame?.title&&effectFrame.title!=='CROWD'?effectFrame.title+' · ':'')+storyLine:effectFrame?effectFrame.title+'. '+effectFrame.subtitle:'';if(announcement&&announcement!==announcedEffect){$('effect-announcement').textContent=announcement;announcedEffect=announcement;}
+ if(game.phase==='review')drawPlayCall($('effects-layer'),playCallFrame(game.event,game.clock),{reducedMotion,field:!!lastField,batting:game.viewingBatting,leftBatter:game.renderBatter.bats==='L'});
+ // During review the status line already announces the scored result.
+ const announcement=game.phase==='review'?(storyLine&&!loadError?storyLine:''):effectFrame?effectFrame.title+'. '+effectFrame.subtitle:'';
+ if(announcement&&announcement!==announcedEffect){$('effect-announcement').textContent=announcement;announcedEffect=announcement;}
  else if(!announcement&&announcedEffect){$('effect-announcement').textContent='';announcedEffect='';}
  requestAnimationFrame(frame);}
 renderer.ready.then(()=>{

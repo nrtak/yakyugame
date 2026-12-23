@@ -39,10 +39,17 @@ export class GroundDefense {
   for(const [id,to] of Object.entries(runnerAdvances))if(!bases.includes(id)||to!==bases.indexOf(id)+2||to>3||bases[to-1])throw Error('Invalid voluntary runner advance');
   for(const [id,q] of Object.entries(runnerStarts))if(!bases.includes(id)||!Number.isFinite(q)||q<0||q>=1)throw Error('Invalid runner lead');
   this.context={runnerAdvances:{...runnerAdvances},runnerStarts:{...runnerStarts},teamId,batterId,bases:[...bases],outs,runnerTime,runnerTimes:{...runnerTimes},throwSetupSeconds,throwSetupById:{...throwSetupById},tagZoneById:structuredClone(tagZoneById)};this.clock=0;this.throw=null;this.throws=[];this.retired=[];this.tagAttempt=null;this.lastTag=null;this.target={...target};this.ballTravel=ballTravel;this.runnerTime=runnerTime;
+  this.assignFielders(team,target);
+  this.forces={'1B':batterId};let chain=true;
+  for(let i=0;i<3;i++){chain=chain&&Boolean(bases[i]);if(chain)this.forces[BASE_ORDER[i+2]]=bases[i];}
+  this.runners=[{id:batterId,from:0,to:1,arriveAt:runnerTime}];
+  bases.forEach((id,i)=>{if(id)this.runners.push({id,legStartProgress:runnerStarts[id]??0,from:i+1,to:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?i+2:i+1,arriveAt:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?(runnerTimes[id]??Math.max(.4,runnerTime-.55)):0});});
+ }
+ assignFielders(team,target,fielderId){
   this.players=team.players.map(p=>({...p,start:{...DEFENSE_SPOTS[p.position]},destination:{...DEFENSE_SPOTS[p.position]},role:'support',arriveAt:0}));
-  this.fielder=this.players.slice().sort((a,b)=>distance(a.start,target)-distance(b.start,target))[0];
+  this.fielder=this.players.find(p=>p.id===fielderId)??this.players.slice().sort((a,b)=>distance(a.start,target)-distance(b.start,target))[0];
   this.fielder.role='field';this.fielder.destination={...target};this.fielder.arriveAt=.16+distance(this.fielder.start,target)/24;
-  this.touchAt=Math.max(ballTravel,this.fielder.arriveAt);this.collectAt=this.touchAt+.18;
+  this.touchAt=Math.max(this.ballTravel,this.fielder.arriveAt);this.collectAt=this.touchAt+.18;
   this.coverage={};const used=new Set([this.fielder.id]);
   const candidates={'1B':['1B','P','2B'],'3B':['3B','SS','P'],'HOME':['C','P','3B'],'2B':['2B','SS','CF']};
   for(const base of ['1B','3B','HOME','2B']){
@@ -53,10 +60,6 @@ export class GroundDefense {
   for(const p of this.players.filter(p=>p.role==='support')){
    if(['LF','CF','RF'].includes(p.position)){p.role='backup';p.destination=target.y<160?{LF:{x:-85,y:110},CF:{x:0,y:160},RF:{x:85,y:110}}[p.position]:{x:p.start.x+(target.x-p.start.x)*.25,y:p.start.y+(target.y-p.start.y)*.25};p.arriveAt=.16+distance(p.start,p.destination)/24;}
   }
-  this.forces={'1B':batterId};let chain=true;
-  for(let i=0;i<3;i++){chain=chain&&Boolean(bases[i]);if(chain)this.forces[BASE_ORDER[i+2]]=bases[i];}
-  this.runners=[{id:batterId,from:0,to:1,arriveAt:runnerTime}];
-  bases.forEach((id,i)=>{if(id)this.runners.push({id,legStartProgress:runnerStarts[id]??0,from:i+1,to:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?i+2:i+1,arriveAt:this.forces[BASE_ORDER[i+2]]===id||runnerAdvances[id]===i+2?(runnerTimes[id]??Math.max(.4,runnerTime-.55)):0});});
  }
  runnerPoint(r,time=this.clock){
   const retired=this.retired.find(x=>x.id===r.id),at=retired?Math.min(time,retired.at):time;

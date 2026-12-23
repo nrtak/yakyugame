@@ -1,9 +1,21 @@
 import {APPROVED_RIG_CLIPS,APPROVED_RIG_ASSETS} from './approved-rig-data.mjs';
 import {fieldMotionDirection} from './field-motion.mjs';
 import {RIG_FIELD_CONTROL_CAST,sampleFieldControl} from './field-control-art.mjs';
+import {DEFENSE_STEPS} from './defense-steps.mjs';
 export const RIG_FIELD_THROW_CAST={...APPROVED_RIG_CLIPS.throw};
-export const FIELD_THROW_ASSETS=Object.fromEntries(Object.values(RIG_FIELD_THROW_CAST).map(c=>[c.asset,APPROVED_RIG_ASSETS[c.asset]]));
 export const FIELD_THROW_SETUP=.16+.42+.28*.64;
+for(const c of Object.values(DEFENSE_STEPS.overhand)){
+ const direction='second-third';
+ const frames=c.frames.map(([label,index,ax,ay,gx,gy,hx,hy],i)=>{
+  const [branch,action]=label.split('-');
+  return {branch,action,direction,index,phase:c.phases[i],cell:[i%8*128,Math.floor(i/8)*160,128,160],glove:[gx,gy],hand:[hx,hy]};
+ });
+ RIG_FIELD_THROW_CAST[c.id]={id:c.id,teamId:c.teamId,asset:c.asset,path:c.path,throws:'L',gloveHand:'R',frames,
+  atlasSize:[1024,160*Math.ceil(frames.length/8)],scale:.96,setupDuration:FIELD_THROW_SETUP,
+  extractDuration:.16,turnDuration:.42,throwDuration:.28,releasePhase:.64,followDuration:.28,
+  directions:{[direction]:{root:c.frames[0].slice(2,4),targets:{left:-135,straight:-45,short:10,right:45}}}};
+}
+export const FIELD_THROW_ASSETS=Object.fromEntries(Object.values(RIG_FIELD_THROW_CAST).map(c=>[c.asset,c.path??APPROVED_RIG_ASSETS[c.asset]]));
 const throwClamp=v=>Math.max(0,Math.min(1,v));
 export function fieldThrowBranch(incoming,outgoing){
  const a=Math.atan2(incoming.x,-incoming.y),b=Math.atan2(outgoing.x,-outgoing.y),angle=((b-a)*180/Math.PI+540)%360-180;
@@ -20,7 +32,16 @@ export function sampleFieldThrow(clip,s,p){
  // Once the feet have stopped, use the committed exchange to turn. A chase
  // before the pickup should not disable the subsequent overhand throw.
  if(Number.isFinite(p.motionEndAt)&&p.motionEndAt>s.transferStartAt)return null;
- const branch=fieldThrowBranch(incoming,outgoing);
+ // The short toss across first is measured in the actual game camera.
+ // Use it only after a pickup, leaving double-play relays to their own rig.
+ const targets=clip.directions[key].targets;
+ let branch;
+ if(targets){
+  if(p.id!==s.fielderId||!Math.hypot(outgoing.x,outgoing.y))return null;
+  const angle=Math.atan2(outgoing.x,-outgoing.y)*180/Math.PI;
+  branch=Object.entries(targets).map(([k,a])=>[k,Math.abs((angle-a+540)%360-180)])
+    .sort((a,b)=>a[1]-b[1]).find(([,gap])=>gap<=22.5)?.[0];
+ }else branch=fieldThrowBranch(incoming,outgoing);
  if(!branch)return null;
  // The hand must reach its release key exactly at the simulation's release,
  // including when an individual player has extra time to make the exchange.

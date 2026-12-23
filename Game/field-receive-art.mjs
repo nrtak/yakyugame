@@ -17,8 +17,20 @@ export function sampleFieldReceive(clip,s,p){
  const action=s.clock<catchAt?'receive':'secure',q=action==='receive'?clamp((s.clock-(catchAt-clip.receiveDuration))/clip.receiveDuration):clamp((s.clock-catchAt)/clip.secureDuration);
  const seq=clip.frames.filter(f=>f.direction===key&&f.action===action),frame=seq.reduce((a,b)=>!a||Math.abs(b.phase-q)<Math.abs(a.phase-q)?b:a,null),contact=clip.frames.find(f=>f.direction===key&&f.action==='receive'&&f.phase===1);if(!frame||!contact)return null;
  const[x,y,w,h]=frame.cell,absolute=v=>[x+v[0],y+v[1]];
- return{asset:clip.asset,sourceWidth:clip.atlasSize[0],rect:[x,y,w,h],anchor:absolute(frame.anchor),glove:absolute(frame.glove),hand:absolute(frame.hand),...(clip.receiverPosition==='P'?{footContact:absolute(frame.anchor),contactFoot:clip.bagContactFoot}:{}),scale:clip.scale,throws:clip.throws,gloveHand:clip.gloveHand,bagFoot:true,bagContactFoot:clip.bagContactFoot,bagGroundOffset:clip.bagGroundOffset,catchOffset:[(contact.glove[0]-contact.anchor[0])*clip.scale,(contact.glove[1]-contact.anchor[1])*clip.scale],action,frameIndex:frame.index,camera:key,contactAt:catchAt,source:'shared-3d-field-receive',containsBall:false};
+ const pocketBehindBody=position==='1B'&&key==='first-second'&&clip.gloveHand==='R';
+ return{asset:clip.asset,pocketBehindBody,sourceWidth:clip.atlasSize[0],rect:[x,y,w,h],anchor:absolute(frame.anchor),glove:absolute(frame.glove),hand:absolute(frame.hand),...(clip.receiverPosition==='P'?{footContact:absolute(frame.anchor),contactFoot:clip.bagContactFoot}:{}),scale:clip.scale,throws:clip.throws,gloveHand:clip.gloveHand,bagFoot:true,bagContactFoot:clip.bagContactFoot,bagGroundOffset:clip.bagGroundOffset,catchOffset:[(contact.glove[0]-contact.anchor[0])*clip.scale,(contact.glove[1]-contact.anchor[1])*clip.scale],action,frameIndex:frame.index,camera:key,contactAt:catchAt,source:'shared-3d-field-receive',containsBall:false};
 }
-export function fieldReceivePose(s,p){const c=RIG_FIELD_RECEIVE_CAST[p.id];return c?sampleFieldReceive(c,s,p):null;}
+export function fieldReceivePose(s,p){
+ const c=RIG_FIELD_RECEIVE_CAST[p.id];if(!c)return null;
+ // A first baseman's short toss can arrive during the pitcher's last
+ // step. Use only the planted portion, in the same inbound camera sector.
+ if(c.receiverPosition==='P'&&p.covering==='1B'&&s.throwToId===p.id&&
+    s.players.find(a=>a.id===s.throwFromId)?.position==='1B'){
+  const time=s.throwCatchAt-p.motionEndAt;
+  if(time<.16)return null;
+  return sampleFieldReceive({...c,fromPositions:['1B'],receiveDuration:Math.min(time,c.receiveDuration)},s,p);
+ }
+ return sampleFieldReceive(c,s,p);
+}
 export function fieldReceiveArtKeys(teamId){return Object.values(RIG_FIELD_RECEIVE_CAST).filter(c=>c.teamId===teamId).map(c=>c.asset);}
 export function fieldReceiveFrameDefinitions(id){const c=RIG_FIELD_RECEIVE_CAST[id];return c?c.frames.map(f=>({rect:f.cell,anchor:[f.cell[0]+f.anchor[0],f.cell[1]+f.anchor[1]],scale:c.scale})):[];}

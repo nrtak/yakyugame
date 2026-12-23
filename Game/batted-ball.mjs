@@ -7,7 +7,7 @@ export function createBattedBall(contact,batter){
  const angle=clamp(contact.launchAngle??14-(contact.verticalOffset??0)*50,-12,65),r=angle*Math.PI/180;
  const speed=(48+q*98)*(1+((batter.power??75)-75)*.003),vx=speed*Math.cos(r),vz=speed*Math.sin(r),g=32.174;
  const landingTime=(vz+Math.sqrt(vz*vz+2*g*3))/g,ground=angle<8,rollTime=Math.sqrt((65+q*190)/18);
- const f={quality:q,direction,angle,speed,vx,vz,landingTime,ground,rollTime,rollRange:65+q*190,fence:{...PARK_FENCE}};
+ const f={quality:q,direction,angle,speed,vx,vz,landingTime,ground,rollTime,rollRange:65+q*190,fence:{...PARK_FENCE},cpuRead:clamp(contact.cpuRead??0,0,1.3)};
  // Descending through glove height, or the apex for a low line drive.
  f.catchReachAt=(vz+Math.sqrt(Math.max(0,vz*vz-2*g*(STANDING_CATCH_HEIGHT-3))))/g;
  const wallTime=ground?Infinity:(-Math.log(1-f.fence.distance*.14/vx)/.14);
@@ -50,13 +50,27 @@ export function battedBallAt(f,time){
  distance=Math.min(f.homeRun?450:f.fence.distance,distance);const a=f.direction*Math.PI/4;
  return{x:Math.sin(a)*distance,y:Math.cos(a)*distance,z};
 }
-export function planInterception(f,players){
+export function planInterception(f,players,{manual=false}={}){
  if(f.homeRun)return {homeRun:true,time:f.wallTime,point:battedBallAt(f,f.wallTime)};
  for(let t=.2;t<f.stopTime+20;t+=.02){const point=battedBallAt(f,t);if(point.z>8)continue;
   const eligible=players.map(p=>{
    const start=DEFENSE_SPOTS[p.position],d=Math.hypot(start.x-point.x,start.y-point.y);
+   // Read contact, plant and accelerate. A defender changing direction
+   // cannot cover the first 20 feet at full sprint or backpedal at run speed.
+   const turn=clamp((point.y-start.y)/Math.max(1,d),0,1);
+   // CPU defenders need a first step on driven balls and time to turn
+   // toward the wall. Leave stick movement and practice routes unchanged.
+   const read=manual?0:(f.cpuRead??0)*clamp((f.quality-.25)/.5,0,1);
+   const reaction=.24+.18*turn+.085*read;
+   const elapsed=Math.max(0,t-reaction);
+   const speed=24-4*turn-2.5*read;
+   const ramp=.48;
+   // A high fly gives time to read the ball. A manual ground-ball target
+   // must reflect the movement available to the stick from the first tick.
    const retreat=['LF','CF','RF'].includes(p.position)&&point.y>start.y+10;
-   const reach=Math.max(0,t-(retreat?.4:.16))*(retreat?21:24);
+   const reach=manual||f.angle>=25
+    ?Math.max(0,t-(retreat?.4:.16)-read*.22)*((retreat?21:24)-read*3)
+    :speed*(elapsed<ramp?elapsed*elapsed/(2*ramp):elapsed-ramp/2);
    return {p,d,reach};
   }).filter(x=>x.d<=x.reach);
   if(eligible.length){eligible.sort((a,b)=>a.d-b.d);return{fielderId:eligible[0].p.id,time:t,point,airCatch:!f.ground&&t<f.landingTime&&(f.wallTime===null||t<f.wallTime)};}

@@ -53,10 +53,16 @@ export function storyMoment(e,teamId,side,chapter=1){
  const featured=contribution(e,side,star);
  if(own&&batter&&e.walkOff)return moment(batter,100,e.kind==='homerun'?'Walk-off home run':'Walk-off win','That’s the winning run!');
  if(!own&&e.playType==='tripleplay')return moment(fielder??cap,98,'Triple play','All three! What an inning.');
- if(!own&&e.playType==='doubleplay')return moment(fielder??cap,92,'Double play',e.tagUp?'Out at home!':'Two outs on one play!');
+ if(!own&&e.playType==='doubleplay'){
+  const finisher=byId(e.putouts?.[1]);
+  if(e.tagUp&&finisher&&fielder)return moment(finisher,92,'Double play at home',fielder.name+', right on the glove! I got the tag.');
+  return moment(fielder??cap,92,'Double play',e.tagUp?'Out at home!':'Two outs on one play!');
+ }
  if(own&&batter&&e.kind==='homerun')return moment(batter,95,'Home run','That one’s over the fence!');
  if(!own&&fielder&&e.kind==='flyout'){
   const pressure=e.beforeBases?.some(Boolean)&&!e.runs;
+  if(e.pickupAction==='dive')return moment(fielder,pressure?91:82,'Diving catch','I felt it hit the pocket just before I hit the grass.');
+  if(e.flightType==='Line drive')return moment(fielder,pressure?88:featured?74:50,'Line drive caught',pressure?'Nobody’s moving on that one.':'That was coming right at me!');
   return moment(fielder,pressure?88:featured?74:46,'Fly ball caught',pressure?'I’ve got it! Nobody scores.':fielder.name==='Clara'?'I called it early, Ryan.':'Right in the pocket!');
  }
  if(!own&&fielder&&e.retired?.length){
@@ -148,6 +154,9 @@ export function storyChapter(s,teamId=s?.userTeamId??'coral-club'){
    'Home run':'They’ll pitch me differently after that homer. I’ll wait for my pitch.',
    'Triple play':'Three outs on one play. I’m keeping that ball.',
    'Double play':'That double play worked because we knew who had the bag.',
+   'Double play at home':'I called for the ball, and it was right there. Let’s practice that throw again.',
+   'Diving catch':'I still have grass in my glove from that dive.',
+   'Line drive caught':'That liner got to me fast. I’m keeping my glove up today.',
    'Fly ball caught':'I called that fly early. I could hear everyone else peel away.',
    'Out at first':'I heard the ball hit leather just before the runner hit first.',
    'Infield out':'We got the out. Next time, I want to turn two.',

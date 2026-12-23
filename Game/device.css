@@ -1329,6 +1329,32 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  #game:not([data-play-mode=field]) #live-layout .live-scene{margin-inline:calc(-1 * max(4px,var(--safe-left))) calc(-1 * max(4px,var(--safe-right)));width:auto;justify-self:stretch}
 }
 
+/* The stadium continues behind the score. Keep all touch and play
+   coordinates in the original scene, with the fade above the field. */
+#stadium-top{display:none}
+@media(orientation:landscape){
+ #game[data-play-mode] #live-layout{position:relative;isolation:isolate;--score-depth:calc(50px + max(0px,var(--safe-top)))}
+ #game[data-play-mode] #live-layout::before{content:none}
+ #game[data-play-mode] #stadium-top{
+  display:block;position:absolute;inset:0 0 auto;width:100%;height:var(--score-depth);
+  pointer-events:none;z-index:0
+ }
+ #game:not([data-play-mode=field]) #stadium-top{
+  z-index:1;height:calc(var(--score-depth) + 22px);filter:blur(6px);transform:scaleX(1.03);
+  -webkit-mask-image:linear-gradient(#000 var(--score-depth),transparent);
+  mask-image:linear-gradient(#000 var(--score-depth),transparent)
+ }
+ #game[data-play-mode] #live-layout::after{
+  content:"";pointer-events:none;position:absolute;inset:0 0 auto;z-index:1;
+  height:calc(var(--score-depth) + 32px);
+  background:linear-gradient(to bottom,rgba(4,22,42,.88),rgba(4,22,42,.69) calc(var(--score-depth) - 10px),rgba(4,22,42,.45) var(--score-depth),rgba(4,22,42,.12) calc(var(--score-depth) + 18px),transparent)
+ }
+ #game[data-play-mode] #live-layout :is(.live-status,#phase-label,#hud,#pause){z-index:3;text-shadow:0 1px 3px #031427,0 0 6px #03142799}
+ #game[data-play-mode] #live-layout #hud:has(.club-runs),
+ #game[data-play-mode] #live-layout #hud:has(.club-runs)>:is(#coral,#navy,#count,#half){background:transparent;border-bottom:0}
+ #game[data-play-mode] #live-layout .live-status #play-call{color:#ffeb96}
+}
+
 /* Story Mode keeps the season order visible while the coach talks. */
 #overlay #story-route{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 12px;overflow:hidden;border-radius:9px;background:#dce8ee}
 #overlay #story-route div{background:none;border:0;border-radius:0;padding:8px 2px;font:760 clamp(11px,1.6vw,15px)/1.2 system-ui;text-align:center;color:#446074}

@@ -51,17 +51,22 @@ export class DeviceGame {
  tagRunner(id){return !this.paused&&this.phase==='field'&&!this.userBatting?this.inning.tagRunner(id):false;}
  finishPitch(outcome){const thirdStrike=this.match.outs===2&&this.match.strikes===2&&['strike','miss'].includes(outcome.kind),forcedWalk=outcome.kind==='ball'&&this.match.balls===3&&this.steal&&this.match.bases.slice(0,this.steal.from).every(Boolean);if(this.steal&&outcome.kind!=='foul'&&!thirdStrike&&!forcedWalk&&this.phase!=='steal'){this.pendingPitch=outcome;this.phase='steal';this.clock=0;return;}const steal=this.steal;this.steal=null;this.pendingPitch=null;this.event=this.inning.pitchResult({...outcome,...(steal?{steal}:{}) ,...(this.pitch?{pitchKind:this.pitch.kind}:{})});this.clock=0;this.phase='review';}
  beginFair(contact,phase='field'){
-  const verticalOffset=this.userBatting?this.aim.y-this.pitch.y:Math.sin(this.match.pitchNumber*2.37)*.5;
   // Aim is a contact window, not a perfectly repeatable bat/ball collision.
   // Resolve the unobserved barrel angle and contact point once per pitch. Only
   // flight inputs vary: fielders and baserunners still determine the outcome.
   const random=seededRandom(this.match.seed+this.match.pitchNumber*1103+739);
   random();random(); // Mix adjacent saved seeds before sampling the barrel.
+  const verticalOffset=this.userBatting?this.aim.y-this.pitch.y:random()-.5;
   const launchAngle=contact.launchAngle??18-verticalOffset*50+(random()-.5)*32;
   const timing=(contact.timingMs??0)/140*(this.batter.bats==='L'?-1:1);
-  const direction=contact.direction??Math.max(-.85,Math.min(.85,timing+(random()-.5)*.8+(this.pitch?.x??0)*.18));
+  const direction=contact.direction??Math.max(-.85,Math.min(.85,timing+(random()-.5)*1.04+(this.pitch?.x??0)*.22));
   const attempt=this.steal,runnerAdvances={},runnerStarts={},runnerTimes={};if(attempt){const traveled=Math.min(89,attempt.lead+Math.max(0,attempt.clock-attempt.departAt)*attempt.speed);runnerAdvances[attempt.runnerId]=attempt.to;runnerStarts[attempt.runnerId]=traveled/90;runnerTimes[attempt.runnerId]=(90-traveled)/attempt.speed;}this.steal=null;this.stealIntent=null;
-  this.inning.beginFlight({...contact,verticalOffset,launchAngle,direction},{pitchKind:this.pitch?.kind,tagUpSide:this.userBatting?'user':'cpu',manualFielding:this.manualFielding&&!this.userBatting,runnerAdvances,runnerStarts,runnerTimes});this.phase=phase;this.clock=0;this.autoClock=0;
+  // Solid live contact retains more exit speed. Keep the weakest taps,
+  // perfect barrels and explicitly scripted practice shots unchanged.
+  const q=contact.quality??.5;
+  const quality=contact.launchAngle==null?q+.48*q*(1-q):q;
+  const cpuRead=this.userBatting&&contact.launchAngle==null?({relaxed:1.3,standard:1,challenging:.45}[this.difficulty]??1):0;
+  this.inning.beginFlight({...contact,quality,verticalOffset,launchAngle,direction,cpuRead},{pitchKind:this.pitch?.kind,tagUpSide:this.userBatting?'user':'cpu',manualFielding:this.manualFielding&&!this.userBatting,runnerAdvances,runnerStarts,runnerTimes});this.phase=phase;this.clock=0;this.autoClock=0;
  }
  step(dt){
   if(!Number.isFinite(dt)||dt<0)throw Error('Invalid game time');if(this.paused||['menu','final','pitch-ready'].includes(this.phase))return;
@@ -73,11 +78,18 @@ export class DeviceGame {
   else if(this.phase==='flight'){
    this.elapsed+=dt;
    if(this.userBatting){
-    if(this.contact&&this.elapsed>=this.swingAt+SWING_LEAD&&this.contact.kind==='hit'){this.elapsed=this.swingAt+SWING_LEAD;this.beginFair(this.contact,'contact');}
+    if(this.contact&&this.elapsed>=this.swingAt+SWING_LEAD&&['hit','foul'].includes(this.contact.kind)){
+     this.elapsed=this.swingAt+SWING_LEAD;
+     if(this.contact.kind==='foul')this.finishPitch(this.contact);
+     else this.beginFair(this.contact,'contact');
+    }
     else if(this.elapsed>=Math.max(this.pitch.duration+.2,this.swingAt===null?0:this.swingAt+SWING_LEAD)){this.finishPitch(this.contact??judgeTake(this.pitch));}
    }else{
     const fair=['single','double','triple','homerun','groundout','flyout'].includes(this.cpu.kind);
-    if(fair&&this.elapsed>=this.pitch.duration){this.elapsed=this.pitch.duration;this.contact=this.cpu;this.beginFair(this.contact,'contact');}
+    if((fair||this.cpu.kind==='foul')&&this.elapsed>=this.pitch.duration){
+     this.elapsed=this.pitch.duration;this.contact=this.cpu;
+     if(fair)this.beginFair(this.contact,'contact');else this.finishPitch(this.contact);
+    }
     else if(!fair&&this.elapsed>=this.pitch.duration+.05)this.finishPitch(this.cpu);
    }
   }else if(this.phase==='contact'){

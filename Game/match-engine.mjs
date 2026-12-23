@@ -165,7 +165,7 @@ export function applyOutcome(match,outcome){
       const tag=outcome.tagUp;
       if(tag&&(outcome.kind!=='flyout'||!tag.id||m.bases[2]!==tag.id||m.outs>=2||typeof tag.safe!=='boolean'))throw Error('Invalid tag-up at home');
       m.outs++;event.atBatEnded=true;
-      event.title=outcome.kind==='flyout'?`${batter.name} flies out`:`${batter.name} grounds out`;
+      event.title=outcome.kind==='flyout'?(outcome.flightType==='Line drive'?`${batter.name} lines out`:`${batter.name} flies out`):`${batter.name} grounds out`;
       if(!tag?.safe)stats.ab++;
       if(tag){
         m.bases[2]=null;event.tagUp={...tag};
@@ -188,6 +188,8 @@ export function applyOutcome(match,outcome){
   // Walk-off ends immediately, including a bases-loaded walk. Home runs score all runners.
   if(m.inning===m.innings&&m.half===1&&m.score[1]>m.score[0]){event.walkOff=true;finish(m);}
   else if(m.outs===3)switchHalf(m,event);
+  if(outcome.flightType)event.flightType=outcome.flightType;
+  if(outcome.pickupAction)event.pickupAction=outcome.pickupAction;
   event.gameEnded=m.over;m.log.push({...event,inning:match.inning,half:match.half});
   return {match:m,event};
 }
@@ -226,16 +228,20 @@ export function contactOutcome(m,contact){
 export function cpuBat(m,pitch,{difficulty='standard'}={}){
   const skill=cpuDifficulty(difficulty);
   const rand=seededRandom(m.seed+m.pitchNumber*811+149),batter=currentBatter(m);
-  const swings=rand()<(pitch.inZone?.94:skill.chase);
-  if(!swings)return {kind:pitch.inZone?'strike':'ball',detail:pitch.inZone?'The batter watches it cross the zone.':'The batter lets it go outside.'};
+  const protect=m.strikes===2;
   const edge=Math.max(Math.abs(pitch.x),Math.abs(pitch.y));
+  const swings=rand()<(pitch.inZone?(protect?.985:.94):skill.chase*(protect&&edge>1.18?.65:1));
+  if(!swings)return {kind:pitch.inZone?'strike':'ball',detail:pitch.inZone?'The batter watches it cross the zone.':'The batter lets it go outside.'};
   const previous=m.lastPitchByPitcher?.[currentPitcher(m).id]??null;
-  const variation=previous&&previous!==pitch.kind?.05:0;
-  if(rand()<.20+skill.missAdjustment+Math.max(0,edge-.55)*.17+variation+(pitch.inZone?0:.15))return {kind:'miss',detail:'A swing through the pitch.'};
-  if(rand()<.23)return {kind:'foul',detail:'Fouled away. Keep changing the pitch location.'};
+  // Shorten the swing with two strikes. Repeating a pitch is easier to
+  // read, while a new pitch on the edge can still finish the at-bat.
+  const variation=previous===pitch.kind?-.055:previous?.04:0;
+  const whiff=.185+skill.missAdjustment+Math.max(0,edge-.55)*.17+variation+(pitch.inZone?0:.15);
+  if(rand()<Math.max(.035,whiff*(protect?.78:1)))return {kind:'miss',detail:'A swing through the pitch.'};
+  if(rand()<(protect?.27:.23))return {kind:'foul',detail:'Fouled away. Keep changing the pitch location.'};
   const repeated=previous===pitch.kind?.08:0;
-  const quality=Math.max(.1,Math.min(.97,.24+skill.qualityAdjustment+rand()*.55+(batter.contact-75)*.002+pitch.releaseError*.10+repeated-Math.max(0,edge-.4)*.12));
-  return contactOutcome(m,{quality,timingMs:(rand()-.5)*140});
+  const quality=Math.max(.1,Math.min(.97,.285+skill.qualityAdjustment+rand()*.515+(batter.contact-75)*.002+pitch.releaseError*.10+repeated-Math.max(0,edge-.4)*.12));
+  return contactOutcome(m,{quality,timingMs:(rand()-.5)*210});
 }
 
 export function resultHeadline(m){return m.winner===null?'A friendly draw':`${matchTeams(m)[m.winner].short} wins!`;}

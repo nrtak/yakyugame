@@ -15,7 +15,7 @@ export class BattingScene {
   if(this.phase==='ready'&&this.clock>=.85){this.phase='windup';this.clock=0;}
   else if(this.phase==='windup'&&this.clock>=PITCH_WINDUP_SECONDS){this.phase='flight';this.clock=0;this.elapsed=0;}
   else if(this.phase==='flight'){this.elapsed+=dt;const impact=this.swingAt===null?Infinity:this.swingAt+SWING_LEAD;
-   if(this.contact&&['hit','foul'].includes(this.contact.kind)&&this.elapsed>=impact)this.finish(this.contact);
+   if(this.contact&&['hit','foul'].includes(this.contact.kind)&&this.elapsed>=impact){this.elapsed=impact;this.finish(this.contact);}
    else if(this.elapsed>=Math.max(this.pitch.duration+.2,Number.isFinite(impact)?impact:0))this.finish(this.contact??judgeTake(this.pitch));
   }else if((this.phase==='result'&&this.clock>=1.5)||(this.phase==='hit'&&this.clock>=FIELD_PLAY_DURATION)){
    if(this.index===this.pitches.length-1){this.phase='summary';this.summary=summarize(this.results);}else{this.index++;this.phase='ready';this.clock=0;this.elapsed=0;this.swingAt=null;this.contact=null;this.aim={x:0,y:0};}

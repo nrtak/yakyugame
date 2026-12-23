@@ -24,7 +24,7 @@ export function defenseFeedback(s){
  if(s.call==='out'){
   if(s.playType==='tripleplay')call='TRIPLE PLAY';
   else if(s.playType==='doubleplay')call='DOUBLE PLAY';
-  else if(s.airCatch)call=s.pickupAction==='dive'?'DIVING CATCH':'FLY OUT';
+  else if(s.airCatch)call=s.pickupAction==='dive'?'DIVING CATCH':s.flightType==='Line drive'?'LINE OUT':'FLY OUT';
  }
  const slidingStop=s.pickupAction==='slide'&&owner?.id===s.fielderId&&['gather','secured'].includes(s.phase);
  return{possession:slidingStop?owner.name+' · Sliding stop':possession,call,tone:s.call==='out'?'out':s.call==='safe'?'safe':'neutral'};

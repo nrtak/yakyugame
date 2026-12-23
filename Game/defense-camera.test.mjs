@@ -4,8 +4,37 @@ import{FlightDefense}from'./flight-defense.mjs';
 import{DeviceGame}from'./device-game.mjs';
 import{createDefensiveCameraTracker,defensiveFieldCamera}from'./scene-render.mjs';
 import{fieldProject,liveFieldPose,liveBallPoint}from'./live-field-art.mjs';
+import{rigDefenseSettings}from'./rig-defense-settings.mjs';
 const ballFor=s=>liveBallPoint(s,new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,pose])=>pose)));
 const inside=(p,c)=>p.x>=c.x&&p.x<=c.x+c.width&&p.y>=c.y&&p.y<=c.y+c.height;
+
+test('third out at first keeps the catch close and shows full backups when the play settles',()=>{
+ for(const teamId of ['coral-club','navy-stars'])for(const throwTargets of [true,false]){
+  const batterId=teamId==='coral-club'?'navy-stars-ken':'coral-club-ken';
+  const play=new GroundDefense({teamId,batterId,...rigDefenseSettings(teamId),outs:2,
+   runnerTime:4.45,target:{x:0,y:60.5},ballTravel:1.1});
+  const tracker=createDefensiveCameraTracker();
+  let catchWidth,settled=false;
+  for(let i=0;i<260&&!play.finished;i++){
+   play.step(1/60);
+   const s={...play.state,followAction:true,throwTargets};
+   if(play.canThrow&&!play.throw)play.throwTo('1B');
+   const b=ballFor(s),c=tracker.sample(s,b);
+   if(s.phase!=='received')continue;
+   assert.equal(s.call,'out');
+   assert.ok(inside(b,c));
+   catchWidth??=c.width;
+   if(s.clock-s.throwControlAt<.30)continue;
+   for(const pos of ['1B','2B','RF']){
+    const p=s.players.find(p=>p.position===pos),foot=fieldProject(p.point);
+    assert.ok(inside(foot,c)&&inside({...foot,y:foot.y-110},c),teamId+' '+pos);
+   }
+   assert.ok(c.width>catchWidth);
+   settled=true;
+  }
+  assert.ok(settled);
+ }
+});
 
 test('raised camera freezes on the play clock and resets for the next delivery',()=>{
  const play=new GroundDefense(),tracker=createDefensiveCameraTracker();tracker.sample(play.state,ballFor(play.state));

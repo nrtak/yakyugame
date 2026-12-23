@@ -6,22 +6,15 @@ export class FlightDefense extends GroundDefense {
   const batter=playerById(options.batterId),flight=createBattedBall(options.contact,batter),team=TEAMS.find(t=>t.id===options.teamId),plan=planInterception(flight,team.players);
   const radius=Math.hypot(plan.point.x,plan.point.y),k=Math.min(1,329.99/radius);
   super({...options,target:{x:plan.point.x*k,y:plan.point.y*k},ballTravel:plan.time});
+  // The closest defender can be retreating while a teammate has a
+  // shorter running time. Keep the player who actually won the race.
+  if(plan.fielderId&&this.fielder.id!==plan.fielderId)this.assignFielders(team,this.target,plan.fielderId);
   this.flight=flight;this.plan=plan;
   this.driveMeet=plan.airCatch&&flight.angle<25?{time:plan.time,point:plan.point}:null;
   this.tagUpSide=options.tagUpSide;
   this.tagUp=null;
   const firstBounce=Math.min(flight.wallTime??Infinity,flight.landingTime);
-  // With a tag-up available, runners on the bags read an airborne ball.
-  // Schedule forced advances from the first bounce so a missed catch can
-  // continue without moving anyone backward or erasing a force at home.
-  if(this.tagUpSide&&this.context.bases[2]&&this.context.outs<2&&!flight.ground&&!flight.homeRun){
-   for(const r of this.runners){
-    if(!r.from||r.to===r.from||this.context.runnerAdvances[r.id])continue;
-    r.legStartAt=firstBounce;r.arriveAt+=firstBounce;
-    (this.context.runnerDepartures??={})[r.id]=firstBounce;
-    this.context.runnerTimes[r.id]=r.arriveAt;
-   }
-  }
+  if(this.tagUpSide&&this.context.bases[2])this.waitForBounce();
   const landing=battedBallAt(flight,firstBounce);
   if(!flight.ground&&!flight.homeRun&&firstBounce>=this.runnerTime&&Math.hypot(landing.x,landing.y)>=160)this.runners[0].holdAtFirst=true;
   // A ball off the wall must drop and be gathered before the throw back in.
@@ -30,13 +23,33 @@ export class FlightDefense extends GroundDefense {
    this.collectAt=this.touchAt+.55;
   }
  }
+ waitForBounce(){
+  if(this.context.outs===2||this.flight.ground||this.flight.homeRun)return;
+  const bounce=Math.min(this.flight.wallTime??Infinity,this.flight.landingTime);
+  // On a possible catch, hold forced runners at their bags until the ball
+  // lands. A steal already in progress keeps its own lead and running clock.
+  for(const r of this.runners){
+   if(!r.from||r.to===r.from||this.context.runnerAdvances[r.id]||this.context.runnerDepartures?.[r.id]!=null)continue;
+   r.legStartAt=bounce;r.arriveAt+=bounce;
+   (this.context.runnerDepartures??={})[r.id]=bounce;
+   this.context.runnerTimes[r.id]=r.arriveAt;
+  }
+ }
  enableManualFielding(){
   if(this.plan.homeRun)return this;
+  this.waitForBounce();
+  if(this.flight.ground)this.plan=planInterception(this.flight,this.players,{manual:true});
   const time=this.flight.ground?this.plan.time:Math.min(this.flight.landingTime,this.flight.wallTime??Infinity),target=battedBallAt(this.flight,time);
   // Pick the closest defender to the landing/pickup area, then keep the
   // selection stable throughout the approach instead of switching under a thumb.
   const nearest=this.flight.ground?this.players.find(p=>p.id===this.plan.fielderId):this.players.slice().sort((a,b)=>Math.hypot(a.start.x-target.x,a.start.y-target.y)-Math.hypot(b.start.x-target.x,b.start.y-target.y))[0];
-  if(nearest.id!==this.fielder.id){const previous=this.fielder;[previous.role,nearest.role]=[nearest.role,previous.role];[previous.covering,nearest.covering]=[nearest.covering,previous.covering];[previous.destination,nearest.destination]=[nearest.destination,previous.destination];for(const p of [previous,nearest])p.arriveAt=.16+Math.hypot(p.destination.x-p.start.x,p.destination.y-p.start.y)/24;for(const base of Object.keys(this.coverage))if(this.coverage[base].id===nearest.id)this.coverage[base]=previous;this.fielder=nearest;}
+  // Reassign coverage from the actual pickup. Swapping roles can otherwise
+  // send an outfielder to cover third while an infielder runs to left field.
+  if(nearest.id!==this.fielder.id||this.flight.ground){
+   this.target={x:target.x,y:target.y};
+   this.ballTravel=this.plan.time;
+   this.assignFielders(TEAMS.find(t=>t.id===this.context.teamId),target,nearest.id);
+  }
   if(!this.flight.ground&&this.flight.angle<25&&this.flight.wallTime==null){
    // The manually controlled defender plays the landing spot. Find where the
    // incoming ball first enters a standing glove's horizontal reach.

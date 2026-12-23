@@ -18,10 +18,88 @@ export function effectForEvent(event){
  if(!event)return null;
  if(['doubleplay','tripleplay'].includes(event.playType))return event.playType;
  if(event.kind==='double'&&event.groundRule===true)return 'groundRuleDouble';
- if(event.kind==='flyout'&&event.diving===true)return 'divingCatch';
+ if(event.kind==='flyout'&&(event.diving===true||event.pickupAction==='dive'))return 'divingCatch';
  return ['single','double','triple','homerun','strikeout'].includes(event.kind)?event.kind:null;
 }
 export function isExceptionalFastball(pitch){return pitch?.kind==='fast'&&Number.isFinite(pitch.duration)&&pitch.duration>0&&(pitch.speedClass?pitch.speedClass==='quick':pitch.duration<=1);}
+
+// A call belongs to the completed play. Use the review clock so a queued
+// crowd cheer or speed effect cannot delay it into the following pitch.
+const calls={
+ strikeout:['STRIKEOUT!','#ff634b'],foul:['FOUL BALL','#ffb638'],
+ single:['SINGLE!','#53edc7'],double:['DOUBLE!','#5ee1ff'],triple:['TRIPLE!','#c8a3ff'],
+ groundRuleDouble:['GROUND-RULE DOUBLE','#5ee1ff'],homerun:['HOME RUN!','#ffd043'],
+ doubleplay:['DOUBLE PLAY!','#55ecc5'],tripleplay:['TRIPLE PLAY!','#ffd043'],
+ divingCatch:['DIVING CATCH!','#62ddff'],walk:['WALK','#59dfc9'],
+ steal:['STOLEN BASE!','#53edc7'],caughtStealing:['CAUGHT STEALING!','#ff8161'],
+ groundout:['OUT!','#ff8161'],flyout:['CAUGHT!','#62ddff'],sacrifice:['SAC FLY!','#ffdc56'],
+ fielderschoice:["FIELDER'S CHOICE",'#62ddff']
+};
+export function playCallFrame(event,time){
+ if(!event||!Number.isFinite(time)||time<0)return null;
+ const steal=event.steal?(event.steal.safe?'steal':'caughtStealing'):null;
+ const kind=event.kind==='flyout'&&event.tagUp?.safe?'sacrifice':effectForEvent(event)??steal??event.kind;
+ if(!Object.hasOwn(calls,kind))return null;
+ const foul=kind==='foul',big=['strikeout','homerun','tripleplay','doubleplay','divingCatch'].includes(kind);
+ const elapsed=time-(foul?.16:.04),duration=foul?.82:big?1.18:.92;
+ if(elapsed<0||elapsed>=duration)return null;
+ const [title,color]=calls[kind];
+ return {kind,title,color,big,progress:elapsed/duration,bases:GAME_EFFECTS[kind]?.bases??0};
+}
+
+export function drawPlayCall(canvas,call,{reducedMotion=false,field=false,batting=false,leftBatter=false}={}){
+ if(!call)return;
+ const c=canvas.getContext('2d'),{title,color,progress:q,big,bases}=call;
+ const enter=reducedMotion?1:clamp(q/.15),end=reducedMotion?0:clamp((q-.83)/.17);
+ const size=big?166:call.kind==='foul'?103:128;
+ const aspect=canvas.clientWidth&&canvas.clientHeight?canvas.clientWidth/canvas.clientHeight:5/3;
+ c.save();
+ // Leave the center of the infield clear. At the plate bias short calls
+ // toward the empty batter's box, away from the hitter's front leg.
+ const offset=field||!batting?0:(leftBatter?-1:1)*(big?96:270);
+ const y=field?(big?127:103):batting?775:842;
+ c.translate(800+offset-(1-enter)**3*150+end**3*62,y);
+ const scale=reducedMotion?1:1-.23*(1-enter)**2+.045*Math.sin(Math.PI*enter);
+ c.scale(scale*Math.min(1,(5/3)/aspect),scale*Math.min(1,aspect/(5/3)));
+ c.rotate(-.048);
+ c.globalAlpha=Math.min(1,enter*2)*(1-end);
+ c.font='italic 1000 '+size+'px system-ui, sans-serif';
+ c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+ const width=Math.min(1160,c.measureText(title).width),edge=width/2;
+ const ink='#081f39';
+ // Tapered, offset stripes frame the letters without a rectangular panel.
+ for(const side of [-1,1]){
+  c.save();c.scale(side,1);
+  for(let i=0;i<3;i++){
+   const x=edge-24,y=(i-1)*size*.23,reach=(i===1?142:97)*enter;
+   c.beginPath();c.moveTo(x,y-9);c.lineTo(x+reach,y-7);c.lineTo(x+reach-28,y+4);c.lineTo(x,y+9);c.closePath();
+   c.lineWidth=9;c.strokeStyle=ink;c.stroke();c.fillStyle=i===1?'white':color;c.fill();
+  }
+  c.restore();
+ }
+ if(big&&!reducedMotion){
+  for(let i=0;i<12;i++){
+   const a=(i+.5)*Math.PI/6,d=enter+q*.65;
+   c.save();c.translate(Math.cos(a)*(edge+93)*d,Math.sin(a)*(size*.54+42)*d);
+   c.rotate(a);c.fillStyle=i%2?'#fff8cc':color;c.fillRect(0,-4,32*(1-q),8);c.restore();
+  }
+ }
+ c.strokeStyle=ink;c.lineWidth=26;c.strokeText(title,0,12,width);
+ c.lineWidth=20;c.strokeText(title,0,0,width);
+ c.lineWidth=7;c.strokeStyle=color;c.strokeText(title,0,5,width);
+ const fill=c.createLinearGradient(0,-size*.42,0,size*.39);
+ fill.addColorStop(0,'#ffffff');fill.addColorStop(.58,'#fffef5');
+ fill.addColorStop(1,call.kind==='homerun'?'#ffe169':'#daefff');
+ c.fillStyle=fill;c.fillText(title,0,0,width);
+ if(bases){
+  for(let i=0;i<4;i++){
+   c.save();c.translate((i-1.5)*35,size*.52+12);c.rotate(Math.PI/4);
+   c.fillStyle=i<bases?color:ink;c.strokeStyle=ink;c.lineWidth=6;
+   c.strokeRect(-10,-10,20,20);c.fillRect(-10,-10,20,20);c.restore();
+  }
+ }
+ c.restore();
+}
 export class GameEffects{
  constructor(){this.clear();}
  clear(){this.current=null;this.queue=[];this.time=0;this.seen=new Set();}

@@ -4,15 +4,17 @@ import {fieldDisplayScale} from './field-scaling.mjs';
 export const FIELD_TEMPLATE_R_FRONT={
  id:'right-throw-front-v2',throws:'R',gloveHand:'L',sourceWidth:1254,
  poses:{
-  ready:{rect:[35,25,375,385],anchor:[225,390],glove:[238,310],hand:[220,293]},
+  ready:{rect:[35,25,405,398],anchor:[225,390],glove:[238,310],hand:[220,293]},
   runA:{rect:[475,0,325,405],anchor:[651,395],glove:[740,150],hand:[560,165]},
-  runB:{rect:[890,0,310,405],anchor:[1055,390],glove:[1115,194],hand:[944,172]},
-  gather:{rect:[25,505,390,300],anchor:[225,789],glove:[235,770],hand:[225,712]},
-  transfer:{rect:[475,405,325,410],anchor:[636,805],glove:[605,570],hand:[586,540],mask:[[475,405],[800,405],[800,815],[700,815],[700,790],[600,790],[600,815],[475,815]]},
-  throw:{rect:[830,410,415,410],anchor:[1175,805],glove:[1096,600],hand:[1206,513],direction:'right'},
-  receive:{rect:[55,825,345,425],anchor:[220,1235],glove:[299,925],hand:[167,954]},
-  catch:{rect:[475,795,330,459],anchor:[630,1235],glove:[662,851],hand:[567,912],mask:[[600,795],[710,795],[710,838],[805,838],[805,1254],[475,1254],[475,838],[600,838]]},
-  recovery:{rect:[900,795,305,459],anchor:[1052,1235],glove:[1070,1040],hand:[980,1050],mask:[[960,795],[1135,795],[1135,838],[1205,838],[1205,1254],[900,1254],[900,838],[960,838]]}
+  runB:{rect:[890,0,316,416],anchor:[1055,390],glove:[1115,194],hand:[944,172]},
+  gather:{rect:[25,505,417,320],anchor:[225,789],glove:[235,770],hand:[225,712]},
+  // The row below starts between the two cleats. Leave room for both
+  // soles while excluding its cap and raised glove, even on Avery's sheet.
+  transfer:{rect:[475,405,345,432],anchor:[636,805],glove:[605,570],hand:[586,540],mask:[[475,405],[820,405],[820,837],[748,837],[715,790],[580,790],[580,837],[475,837]]},
+  throw:{rect:[830,413,424,425],anchor:[1175,805],glove:[1096,600],hand:[1206,513],direction:'right',mask:[[830,413],[1254,413],[1254,838],[1130,838],[1130,795],[950,795],[950,838],[830,838]]},
+  receive:{rect:[55,825,360,425],anchor:[220,1235],glove:[299,925],hand:[167,954]},
+  catch:{rect:[475,795,345,459],anchor:[630,1235],glove:[662,851],hand:[567,912],mask:[[580,795],[719,795],[749,838],[820,838],[820,1254],[475,1254],[475,838],[580,838]]},
+  recovery:{rect:[900,795,325,459],anchor:[1052,1235],glove:[1070,1040],hand:[980,1050],mask:[[960,795],[1135,795],[1135,838],[1225,838],[1225,1254],[900,1254],[900,838],[960,838]]}
  }
 };
 export const FIELD_TEMPLATES={[FIELD_TEMPLATE_R_FRONT.id]:FIELD_TEMPLATE_R_FRONT};
@@ -25,8 +27,8 @@ export const FIELD_REVIEW_CAST={
 export const APPROVED_FIELD_CAST={
  'navy-stars-ken':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'navyKenField',scale:.34},
  'navy-stars-dylan':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'navyDylanField',scale:.34},
- 'coral-club-ken':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'coralKenField',scale:.34,poses:{throw:{...FIELD_TEMPLATE_R_FRONT.poses.throw,rect:[830,410,424,410]}}},
- 'coral-club-noah':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'coralNoahField',scale:.34,poses:{throw:{...FIELD_TEMPLATE_R_FRONT.poses.throw,rect:[830,410,424,410]}}}
+ 'coral-club-ken':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'coralKenField',scale:.34},
+ 'coral-club-noah':{template:FIELD_TEMPLATE_R_FRONT.id,asset:'coralNoahField',scale:.34}
 };
 // Appearance-only variants of the same approved front-facing movement model.
 export const APPROVED_FIELD_ASSETS={};
@@ -51,8 +53,15 @@ for(const [id,file] of [
 ]){
  const asset='field'+id.replaceAll('-','');
  APPROVED_FIELD_ASSETS[asset]='assets/scene-'+file+'.png';
- APPROVED_FIELD_CAST[id]={template:FIELD_TEMPLATE_R_FRONT.id,asset,scale:.34,
-  poses:{throw:{...FIELD_TEMPLATE_R_FRONT.poses.throw,rect:[830,410,424,410]}}};
+ APPROVED_FIELD_CAST[id]={template:FIELD_TEMPLATE_R_FRONT.id,asset,scale:.34,poses:{}};
+ if(['coral-club-lily','navy-stars-emma','navy-stars-ryan'].includes(id)){
+  const front=FIELD_TEMPLATE_R_FRONT.poses;
+  APPROVED_FIELD_CAST[id].poses={
+   runA:{...front.runA,rect:[475,0,325,414]},
+   transfer:{...front.transfer,rect:[475,414,345,423]},
+   throw:{...front.throw,rect:[830,417,424,421]}
+  };
+ }
 }
 // The new left-throwing sheet currently supplies the inspected fly-catch view.
 // Its other actions remain unavailable until clean, isolated crops are ready.
