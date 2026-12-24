@@ -13,6 +13,27 @@ permissions:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 jobs:
+  visual-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Prepare offline game and browser
+        run: |
+          node Scripts/build-game.mjs
+          npm install --no-save --no-package-lock playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Replay both teams and check phone views
+        run: node Scripts/verify-game.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: gameplay-review
+          path: build/visual-review/
+          retention-days: 7
   build:
     runs-on: xcode-27
     timeout-minutes: 20
@@ -42,7 +63,7 @@ jobs:
           if-no-files-found: error
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload_to_testflight && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, visual-check]
     runs-on: xcode-27
     timeout-minutes: 30
     concurrency:

@@ -5,9 +5,9 @@ import {fieldLocomotionPose,fieldActionPose,fieldMotionDirection,RIG_FIELD_CAST,
 import {fieldControlPose} from './field-control-art.mjs';
 import {fieldThrowPose} from './field-throw-art.mjs';
 import {fieldReceivePose} from './field-receive-art.mjs';
-import {fieldRelayPose} from './field-relay-art.mjs';
+import {fieldRelayPose,RIG_FIELD_RELAY_CAST,sampleFieldRelay} from './field-relay-art.mjs';
 import {secondBasePose,baseCoveragePose} from './second-base-art.mjs';
-import {secondPivotPose} from './second-pivot-art.mjs';
+import {secondPivotPose,RIG_SECOND_PIVOT_CAST,sampleSecondPivot} from './second-pivot-art.mjs';
 import {fieldProject} from './field-camera.mjs';
 import {CATCH_CLIPS,CATCH_FRAME_SIZE} from './field-catch-data.mjs';
 import {BASE_POINTS,STANDING_CATCH_HEIGHT} from './defense-play.mjs';
@@ -135,12 +135,35 @@ function flyCatchPose(s,p){
   glove:[x+gx,y+gy],hand:[x+hx,y+hy],scale:clip.scale,action:'catch',frameIndex:index,
   throws:p.throws,gloveHand:p.gloveHand,source:'painted-fly-catch',containsBall:false};
 }
+// A second throw can be selected 80 ms after control, while the glove
+// is still closing. Finish that catch and shorten only the windup before
+// the throwing arm accelerates. Keep the actual release and play clocks.
+function quickRelayPose(s,p){
+ const prior=s.previousThrow;
+ if(!prior||prior.receiverId!==p.id||s.throwFromId!==p.id||prior.holderId===p.id||
+    !Number.isFinite(prior.releaseAt)||!(s.transferStartAt>=prior.controlAt))return null;
+ const first=prior.base==='1B',clip=(first?RIG_FIELD_RELAY_CAST:RIG_SECOND_PIVOT_CAST)[p.id];
+ if(!clip||s.transferEndAt-s.transferStartAt<clip.setupDuration-1e-8)return null;
+ const ready=prior.catchAt+clip.secureDuration,wait=ready-s.transferStartAt;
+ const windup=clip.extractDuration+clip.turnDuration;
+ if(!(wait>0&&wait<windup))return null;
+ const ratio=(windup-wait)/windup;
+ const timed={...clip,setupDuration:clip.setupDuration-wait,
+  extractDuration:clip.extractDuration*ratio,turnDuration:clip.turnDuration*ratio};
+ const next=(first?sampleFieldRelay:sampleSecondPivot)(timed,{...s,transferStartAt:ready},p);
+ if(!next||s.clock>=ready)return next;
+ const caught=(first?fieldReceivePose:secondPivotPose)({...s,phase:'received',target:prior.base,
+  throwToId:p.id,throwFromId:prior.holderId,throwStart:prior.start,throwForceRunnerId:prior.forceRunnerId,
+  throwReleaseAt:prior.releaseAt,throwCatchAt:prior.catchAt},p);
+ return caught&&{...caught,ballLandmark:'glove'};
+}
 function fieldPlayPose(s,p){
  if(p.fieldAction){
   if(!['dive','slide'].includes(p.fieldAction.kind))return null;
   const action=fieldActionPose(s,p);
   if(action)return action;
  }
+ const quick=quickRelayPose(s,p);if(quick)return quick;
  const pivot=secondPivotPose(s,p);if(pivot)return pivot;
  const second=secondBasePose(s,p);if(second)return second;
  const cover=baseCoveragePose(s,p);if(cover)return cover;
@@ -211,7 +234,13 @@ function fieldPlayPose(s,p){
     const high=pose('receive');
     return high&&!high.bagAnchor?{...high,action:'load',ballLandmark:'hand'}:null;
    }
-   return pose(s.phase==='transfer'?'transfer':'throw');
+   const frame=pose(s.phase==='transfer'?'transfer':'throw');
+   // A relay starts in the receiving glove. The painted exchange has
+   // both hands together before the free hand takes the ball.
+   if(s.phase==='transfer'&&s.previousThrow?.receiverId===p.id&&s.previousThrow.start?.y>s.previousThrow.bag?.y&&
+      frame?.glove&&!frame.containsBall&&
+      s.clock<s.transferStartAt+.08)return {...frame,ballLandmark:'glove'};
+   return frame;
   }
   if(p.id===s.fielderId&&s.phase==='gather'){
    // Bring the glove up between the knees before the hands meet at the chest.
@@ -258,7 +287,11 @@ export function lineDrivePoint(s,time,ball){
  const endTime=Math.min(f.landingTime,f.wallTime??Infinity);
  if(time>=endTime)return {x:ground.x,y:ground.y-ball.z*battedHeightScale(f)};
  const meet=s.driveMeet,arrival=meet?.time??endTime;
- const end=fieldProject(meet?.point??battedBallAt(f,endTime));
+ // Perspective compresses the far part of the field. Use elapsed time
+ // for the drop so a liner does not skim its shadow halfway to the grass.
+ const clear={x:ground.x,y:ground.y-55*(1-(time/endTime)**3)};
+ if(!meet)return clear;
+ const end=fieldProject(meet.point);
  const clip=meet&&CATCH_CLIPS[s.fielderId],drive=meet&&driveGlove(s,s.fielderId);
  let pocketX=0,pocketY=meet?-74:0;
  if(drive){const pocket=poseLandmark(drive,{x:0,y:0});pocketX=pocket.x;pocketY=pocket.y;}
@@ -271,14 +304,67 @@ export function lineDrivePoint(s,time,ball){
  if(time<=arrival)incoming={x:origin.x+(end.x+pocketX-origin.x)*progress,y:origin.y-55+(end.y+pocketY-origin.y+55)*progress};
  const landing=fieldProject(battedBallAt(f,endTime));
  if(!incoming){
-  const q=Math.min(1,(time-arrival)/Math.max(.001,endTime-arrival));
+  // A nearby player can still intercept after the ball passes the center
+  // of the target. Do not start a dive to the turf inside that window.
+  if(s.moveEnabled&&drive&&meet.weight===1){
+   const actor=s.players.find(p=>p.id===s.fielderId);
+   if(!actor.fieldAction){
+    const pocket=poseLandmark(drive,fieldProject(actor.point));
+    const t=smoothStep((time-arrival)/.06);
+    return{x:end.x+pocketX+(pocket.x-end.x-pocketX)*t,y:end.y+pocketY+(pocket.y-end.y-pocketY)*t};
+   }
+  }
+  // Once a manually chased liner has passed the catch point, leave
+  // enough time for the last drop to the grass before a low pickup.
+  const elapsed=Math.min(1,(time-arrival)/Math.max(.001,endTime-arrival));
+  const q=s.moveEnabled?elapsed*(2-elapsed):elapsed;
   incoming={x:end.x+pocketX+(landing.x-end.x-pocketX)*q,y:end.y+pocketY+(landing.y-end.y-pocketY)*q};
  }
- if(!meet||meet.weight===undefined||meet.weight===1)return incoming;
- // An unreachable liner carries into the grass instead of aiming for an empty glove.
- const travel=Math.min(1,Math.hypot(ground.x-origin.x,ground.y-origin.y)/Math.max(1,Math.hypot(landing.x-origin.x,landing.y-origin.y)));
- const clear={x:ground.x,y:ground.y-55*(1-travel)};
- return{x:clear.x+(incoming.x-clear.x)*meet.weight,y:clear.y+(incoming.y-clear.y)*meet.weight};
+ if(meet.weight===undefined||meet.weight===1)return incoming;
+ const point={x:clear.x+(incoming.x-clear.x)*meet.weight,y:clear.y+(incoming.y-clear.y)*meet.weight};
+ // A manual player can cut off a liner well in front of its landing spot.
+ // Account for that nearer glove as the ball enters actual catching range.
+ if(s.moveEnabled&&drive&&time>=f.catchReachAt-.35&&time<=arrival){
+  const actor=s.players.find(p=>p.id===s.fielderId);
+  if(!actor.fieldAction){
+   const pocket=poseLandmark(drive,fieldProject(actor.point));
+   const distance=Math.hypot(actor.point.x-ball.x,actor.point.y-ball.y);
+   const blend=smoothStep(1+(time-f.catchReachAt)/.35)*smoothStep((30-distance)/24.5)*
+    smoothStep((arrival-time)/.16)*smoothStep((1-meet.weight)/.25);
+   point.x+=(pocket.x-point.x)*blend;
+   point.y+=(pocket.y-point.y)*blend;
+  }
+ }
+ return point;
+}
+function smoothStep(v){const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);}
+// The sprites and the elevation of the grass use different scales. Trace
+// one arc from bat height to the pocket instead of lifting a falling ball
+// from grass height during the last half second. Use the same arc for the trail.
+export function flyBallPoint(s,time,ball){
+ const f=s.battedFlight,ground=fieldProject(ball);
+ const landing=f.landingTime,scale=battedHeightScale(f);
+ if(time>=landing)return{x:ground.x,y:ground.y-ball.z*scale};
+ const actor=s.players.find(p=>p.id===s.fielderId);
+ const reach=s.moveEnabled?s.catchReachAt:s.catchAt;
+ const open=actor&&!actor.fieldAction&&(s.moveEnabled||s.airCatch)&&Number.isFinite(reach)&&
+  flyCatchPose({...s,clock:reach},actor);
+ const arc=(duration,finishHeight)=>{
+  const q=Math.min(1,time/duration);
+  const peak=Math.max(64,32.174*duration*duration*scale/8);
+  return 55*(1-q)+finishHeight*q+4*peak*q*(1-q);
+ };
+ const free=arc(landing,0);
+ if(!open)return{x:ground.x,y:ground.y-free};
+ const offset=poseLandmark(open,{x:0,y:0});
+ const manual=s.moveEnabled,near=manual?Math.hypot(actor.point.x-ball.x,actor.point.y-ball.y):0;
+ const remaining=Math.max(0,reach-time);
+ const weight=manual?smoothStep((30+remaining*f.vx-near)/24.5):1;
+ const pull=manual?smoothStep((30-near)/24.5)*smoothStep(1-remaining/.5):0;
+ const foot=fieldProject(actor.point);
+ const q=Math.min(1,time/reach);
+ return{x:ground.x+offset.x*q*q*weight+(foot.x-ground.x)*pull,
+  y:ground.y-free+(free-arc(reach,-offset.y))*weight+(foot.y-ground.y)*pull};
 }
 // Fielders are drawn at close-up scale even at the warning track. Match
 // the visible rail to that scale without changing the flight or the call.
@@ -298,9 +384,33 @@ export function wallFlightPoint(f,time,ball){
 }
 export function liveBallPoint(s,poses){
  const ground=fieldProject(s.ball),heightScale=s.possession==='free'?battedHeightScale(s.battedFlight):1.2;
- if(s.possession==='free'&&s.battedFlight?.wallTime!=null&&!s.airCatch&&(s.battedFlight.homeRun||s.clock<=s.battedFlight.wallTime||s.ball.z>0))return wallFlightPoint(s.battedFlight,s.clock,s.ball);
+ if(s.phase!=='throw'&&s.possession==='free'&&s.battedFlight?.wallTime!=null&&!s.airCatch&&(s.battedFlight.homeRun||s.clock<=s.battedFlight.wallTime||s.ball.z>0))return wallFlightPoint(s.battedFlight,s.clock,s.ball);
  if(s.possession==='free'&&s.flightType==='Line drive'&&s.phase==='airborne'&&s.battedFlight&&s.battedFlight.wallTime==null)return lineDrivePoint(s,s.clock,s.ball);
+ if(s.possession==='free'&&s.flightType==='Fly ball'&&s.phase==='airborne'&&s.battedFlight?.landingTime&&s.battedFlight.wallTime==null)return flyBallPoint(s,s.clock,s.ball);
  const pickup=poses.get(s.fielderId);
+ // Anticipate the low glove on a running pickup only after the ball lands.
+ // The defender still has to reach it. A missed pickup stays live.
+ if(s.moveEnabled&&s.phase==='approach'&&s.possession==='free'&&s.ball.z<=.65&&
+    (s.battedFlight?.ground||s.clock>=s.battedFlight?.landingTime)){
+  const actor=s.players.find(p=>p.id===s.fielderId);
+  if(actor?.moving&&!actor.fieldAction){
+   const d=Math.hypot(actor.point.x-s.ball.x,actor.point.y-s.ball.y);
+   if(d<8.5){
+    const plant={...actor,moving:false,motionEndAt:s.clock};
+    const glove=fieldControlPose({...s,phase:'gather',ballOwnerId:actor.id,possession:'fielding-glove',
+     fieldingTouchAt:s.clock,fieldingCollectAt:s.clock+.18},plant);
+    if(glove){
+     const at=poseLandmark(glove,poseGround(glove,plant));
+     // A liner must reach the turf before moving laterally into a scoop.
+     // Ramp in as the fielder closes the last foot, or over the next skip.
+     const pickupWeight=s.flightType==='Line drive'&&Number.isFinite(s.battedFlight?.landingTime)
+      ?smoothStep(Math.max((s.clock-s.battedFlight.landingTime)/.08,6.5-d)):1;
+     const q=smoothStep((8.5-d)/3)*pickupWeight;
+     return{x:ground.x+(at.x-ground.x)*q,y:ground.y-s.ball.z*heightScale+(at.y-ground.y+s.ball.z*heightScale)*q};
+    }
+   }
+  }
+ }
  if(s.phase==='approach'&&pickup?.action==='gather'&&Number.isFinite(pickup.contactAt)){
   const actor=s.players.find(p=>p.id===s.fielderId),at=poseLandmark(pickup,poseGround(pickup,actor));
   const q=Math.max(0,Math.min(1,1-(pickup.contactAt-s.clock)/.12)),blend=q*q*(3-2*q);
@@ -312,6 +422,21 @@ export function liveBallPoint(s,poses){
   return{x:ground.x+offset.x*q**4,y:ground.y-s.ball.z*heightScale+(offset.y+(s.catchHeight??6)*heightScale)*q**4};
  }
  const incoming=poses.get(s.fielderId);
+ // A manual fielder can reach a falling fly on the last running step.
+ // Blend toward the open pocket by proximity, independent of which frame
+ // shows the glove opening. Leave distant balls on their free trajectory.
+ if(s.moveEnabled&&s.phase==='airborne'&&s.flightType==='Fly ball'&&Number.isFinite(s.catchReachAt)&&s.clock>=s.catchReachAt-.5){
+  const actor=s.players.find(p=>p.id===s.fielderId);
+  const open=actor&&!actor.fieldAction&&flyCatchPose({...s,clock:s.catchReachAt},actor);
+  if(open){
+   const pocket=poseLandmark(open,fieldProject(actor.point));
+   const distance=Math.hypot(actor.point.x-s.ball.x,actor.point.y-s.ball.y);
+   const blend=smoothStep(1+(s.clock-s.catchReachAt)/.5)*smoothStep((30-distance)/24.5);
+   const y=ground.y-s.ball.z*heightScale;
+   return{x:ground.x+(pocket.x-ground.x)*blend,
+    y:y+(pocket.y-Math.max(0,s.ball.z-STANDING_CATCH_HEIGHT)*heightScale-y)*blend};
+  }
+ }
  // A chasing fielder can still be running until the last few ticks. Aim
  // at the committed catch pocket throughout the descent so the ball does
  // not change course when the run drawing gives way to the open glove.

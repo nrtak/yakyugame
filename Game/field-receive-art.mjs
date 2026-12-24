@@ -17,7 +17,10 @@ export function sampleFieldReceive(clip,s,p){
  const action=s.clock<catchAt?'receive':'secure',q=action==='receive'?clamp((s.clock-(catchAt-clip.receiveDuration))/clip.receiveDuration):clamp((s.clock-catchAt)/clip.secureDuration);
  const seq=clip.frames.filter(f=>f.direction===key&&f.action===action),frame=seq.reduce((a,b)=>!a||Math.abs(b.phase-q)<Math.abs(a.phase-q)?b:a,null),contact=clip.frames.find(f=>f.direction===key&&f.action==='receive'&&f.phase===1);if(!frame||!contact)return null;
  const[x,y,w,h]=frame.cell,absolute=v=>[x+v[0],y+v[1]];
- const pocketBehindBody=position==='1B'&&key==='first-second'&&clip.gloveHand==='R';
+ // On the diagonal a right glove is on the far side. The left glove
+ // crosses behind the sleeve partway through securing the catch.
+ const tucked=action==='secure'&&frame.index>=(position==='P'?7:3);
+ const pocketBehindBody=key==='first-second'&&(clip.gloveHand==='R'||tucked);
  return{asset:clip.asset,pocketBehindBody,sourceWidth:clip.atlasSize[0],rect:[x,y,w,h],anchor:absolute(frame.anchor),glove:absolute(frame.glove),hand:absolute(frame.hand),...(clip.receiverPosition==='P'?{footContact:absolute(frame.anchor),contactFoot:clip.bagContactFoot}:{}),scale:clip.scale,throws:clip.throws,gloveHand:clip.gloveHand,bagFoot:true,bagContactFoot:clip.bagContactFoot,bagGroundOffset:clip.bagGroundOffset,catchOffset:[(contact.glove[0]-contact.anchor[0])*clip.scale,(contact.glove[1]-contact.anchor[1])*clip.scale],action,frameIndex:frame.index,camera:key,contactAt:catchAt,source:'shared-3d-field-receive',containsBall:false};
 }
 export function fieldReceivePose(s,p){

@@ -138,7 +138,7 @@ export class FlightDefense extends GroundDefense {
    const leg={from:runner.to,to:runner.to+1,startAt,arriveAt:startAt+duration};
    this.context.extraLegs??={};
    (this.context.extraLegs[runner.id]??=[]).push(leg);
-   Object.assign(runner,{from:leg.from,to:leg.to,legStartAt:startAt,legStartProgress:0,arriveAt:leg.arriveAt});
+   Object.assign(runner,{from:leg.from,to:leg.to,rounding:!held&&!waiting,legStartAt:startAt,legStartProgress:0,arriveAt:leg.arriveAt});
    if(this.manual)this.manual.deadline=Math.max(this.manual.deadline,leg.arriveAt+.5);
    changed=true;
   }
@@ -152,7 +152,11 @@ export class FlightDefense extends GroundDefense {
    // Begin the catcher's automatic tag at possession even if a display tick
    // crosses both receipt and the runner's arrival.
    const receipt=this.plateRunner&&this.throw?.controlAt;
-   const step=Math.min(.05,dt,receipt>this.clock?receipt-this.clock:Infinity);state=super.step(step);dt-=step;
+   // Sample the catch window before first contact even on a slow display.
+   const tracking=this.manual&&!Number.isFinite(this.touchAt);
+   const lastAir=Math.min(this.flight.landingTime,this.flight.wallTime??Infinity)-1e-6;
+   const step=Math.min(tracking?1/120:.05,dt,receipt>this.clock?receipt-this.clock:Infinity,
+    tracking&&lastAir>this.clock+1e-9?lastAir-this.clock:Infinity);state=super.step(step);dt-=step;
    this.openTagUp();
    // The throw command includes the catcher's tag attempt. The runner is
    // retired only if the glove reaches them before they touch the plate.

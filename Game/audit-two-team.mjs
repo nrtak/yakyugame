@@ -7,6 +7,7 @@ import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 // Deterministic controller inputs only. No injected hit types, scores or outs.
+const samples=new Map();
 const games=[],plays={},outcomes={},misses={},changes={},clips=new Set(),batters=new Set();
 const count=(dict,k)=>dict[k]=(dict[k]??0)+1;
 const positions=Object.fromEntries(TEAMS.flatMap(t=>t.players.map(p=>[p.id,{name:p.name,position:p.position,moving:0,staticWhileMoving:0,held:0,unregisteredHold:0,runner:0}])));
@@ -31,6 +32,12 @@ for(const innings of [1,3,7,9])for(const {id:teamId} of TEAMS)for(const {id:home
     const f=fieldPoseDefinition(liveFieldPose(s,p)),row=positions[p.id];
     if(f){
      poses.set(p.id,f);clips.add(f.asset);
+     if(process.argv[3]){
+      const type=p.moving?'move':s.ballOwnerId===p.id?'hold':'ready';
+      const key=p.id+'/'+type;
+      if(!samples.has(key)||type==='ready'&&f.action==='ready'&&samples.get(key).pose.action!=='ready')
+       samples.set(key,{id:p.id,name:p.name,type,position:p.position,pose:f});
+     }
      if(f.throws)assert.equal(p.throws,f.throws,p.id);
      if(f.gloveHand)assert.equal(p.gloveHand,f.gloveHand,p.id);
     }
@@ -67,5 +74,6 @@ for(const innings of [1,3,7,9])for(const {id:teamId} of TEAMS)for(const {id:home
  games.push({seed,teamId,homeTeamId,innings,score:g.match.score,pitches:g.match.pitchNumber});
 }
 const report={games,pitches:games.reduce((n,g)=>n+g.pitches,0),batters:batters.size,plays,outcomes,positions,misses,changes,clips:[...clips].sort()};
+if(process.argv[3])writeFileSync(process.argv[3],JSON.stringify([...samples.values()]));
 if(process.argv[2])writeFileSync(process.argv[2],JSON.stringify(report,null,2)+'\n');
 console.log({games:games.length,pitches:report.pitches,batters:batters.size,plays,outcomes,misses,changes});

@@ -1,4 +1,4 @@
-import {BASE_POINTS} from './defense-play.mjs';
+import {BASE_POINTS,sideRailDistance} from './defense-play.mjs';
 import {fieldProject} from './field-camera.mjs';
 const names={'1B':'first','2B':'second','3B':'third',HOME:'home'};
 const clampTarget=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -42,7 +42,7 @@ export function fieldPointAtTouch(camera,rect,clientX,clientY){
  const divisor=1.447+.008982*sy;
  if(divisor<=0)return null;
  const depth=(870-sy)/divisor,lateral=(sx-768)*(1+.008982*depth)/11.608;
- return depth>=-12&&Math.hypot(lateral,depth)<=330?{x:lateral,y:depth}:null;
+ return depth>=-12&&Math.abs(lateral)<=sideRailDistance(lateral,depth)&&Math.hypot(lateral,depth)<=330?{x:lateral,y:depth}:null;
 }
 export function fieldPlayerAtTouch(players,camera,rect,clientX,clientY){
  const x=clientX-rect.left,y=clientY-rect.top;

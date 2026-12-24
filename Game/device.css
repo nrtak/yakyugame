@@ -1333,7 +1333,7 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
    coordinates in the original scene, with the fade above the field. */
 #stadium-top{display:none}
 @media(orientation:landscape){
- #game[data-play-mode] #live-layout{position:relative;isolation:isolate;--score-depth:calc(50px + max(0px,var(--safe-top)))}
+ #game[data-play-mode] #live-layout{position:relative;isolation:isolate;overflow:clip;--score-depth:calc(50px + max(0px,var(--safe-top)))}
  #game[data-play-mode] #live-layout::before{content:none}
  #game[data-play-mode] #stadium-top{
   display:block;position:absolute;inset:0 0 auto;width:100%;height:var(--score-depth);
@@ -1353,6 +1353,8 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
  #game[data-play-mode] #live-layout #hud:has(.club-runs),
  #game[data-play-mode] #live-layout #hud:has(.club-runs)>:is(#coral,#navy,#count,#half){background:transparent;border-bottom:0}
  #game[data-play-mode] #live-layout .live-status #play-call{color:#ffeb96}
+ #game[data-play-mode] #live-layout #hud:has(.club-runs)>:is(#coral,#navy),
+ #game[data-play-mode] #live-layout #hud .club-runs{color:white}
 }
 
 /* Story Mode keeps the season order visible while the coach talks. */
@@ -1420,3 +1422,24 @@ body{display:flex;align-items:center;justify-content:center;width:100%;height:10
 #overlay .season-highlights strong{display:block;font-size:16px;font-style:italic;color:white}
 #overlay .season-highlights small{display:block;color:#ffdc7b;font-size:12px;font-weight:800}
 #overlay #story-archive summary{padding:10px 0;cursor:pointer}
+
+/* One touch rhythm across the phone screens and the live scoreboard. */
+#game #live-layout :is(#hud,#message,#play-call),#results{font-variant-numeric:tabular-nums}
+#game #live-layout :is(#play-call,#phase-label){text-shadow:0 1px 3px #061c32aa;letter-spacing:.025em}
+@media(orientation:landscape){#game #live-layout #play-call:not([hidden]){color:#adffeb;font-weight:850}}
+#game #live-layout :is(#action,#field-action,#field-chase,#tag-runner,.field-target) b{font-weight:850;letter-spacing:.015em}
+#game #live-layout :is(#field-chase,#tag-runner,#send-home){min-height:44px;line-height:1.12}
+#overlay :is(#settings-page,#profiles,#records-page,#results,#paused,#tutorial) button{min-height:44px;font-weight:750;line-height:1.15}
+#overlay :is(button,select,summary):focus-visible,#live-layout button:focus-visible{outline:3px solid #ffbd42;outline-offset:2px}
+#results .winner-mark{display:none}
+#results[data-verdict=win] .winner-mark{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#ffe188;color:#46350c;margin-left:auto;margin-right:8px}
+#results[data-verdict=win] .winner-mark svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#results[data-verdict=win] .score-club[data-won=true]{box-shadow:inset 0 -4px #ffce48}
+@keyframes panelEnter{from{opacity:.4;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes pennantEnter{from{opacity:.3;scale:.95}to{opacity:1;scale:1}}
+@media(prefers-reduced-motion:no-preference){
+ #game:not(.reduced-motion) #overlay .card>:not([hidden]),#game:not(.reduced-motion) #game-start:not([hidden]){animation:panelEnter .18s ease-out both}
+ #game:not(.reduced-motion) #results[data-verdict=win] #winner{animation:pennantEnter .32s ease-out both}
+ #game:not(.reduced-motion) #live-layout :is(#pitches button,.field-target,#field-chase){transition:background-color .14s,box-shadow .14s}
+}
+#game.reduced-motion :is(#game-start,#overlay *,#live-layout button){transition:none!important;animation:none!important}

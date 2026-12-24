@@ -6,10 +6,41 @@ const D=90/Math.sqrt(2);
 export const BASE_POINTS={'HOME':{x:0,y:0},'1B':{x:D,y:D},'2B':{x:0,y:2*D},'3B':{x:-D,y:D}};
 export const BASE_ORDER=['HOME','1B','2B','3B','HOME'];
 export const STANDING_CATCH_HEIGHT=8;
+// Both sidelines start at the same depth behind home. The right-field
+// rail opens out by one foot for every eight feet toward the outfield.
+const railSlope=side=>side>0?1.125:1;
+export function sideRailDistance(side,depth){
+ return 16+(depth+12)*railSlope(side);
+}
+export function limitFoulGround(point){
+ const excess=Math.abs(point.x)-sideRailDistance(point.x,point.y)+4;
+ if(excess<=0)return point;
+ // Slide along the rail, keeping the player's stance on the grass.
+ const slope=railSlope(point.x),step=excess/(1+slope*slope);
+ return {x:point.x-Math.sign(point.x)*step,y:point.y+slope*step};
+}
 export const RUN_THROUGH_SECONDS=1.4;
 export function runsThroughBase(r){return r.to===4||r.from===0&&r.to===1&&!r.holdAtFirst;}
-// Keep the contact clock unchanged, then decelerate through first/home.
-// This is visual run-through only: it never awards another base or a force.
+// Keep the rules on the original race clock. The first and last steps
+// ease within a fraction of a stride and meet the exact bag and tag marks.
+export function runnerStrideTime(r,time){
+ const start=r.legStartAt??0,end=r.arriveAt;
+ if(r.from===r.to||time<=start||time>=end||r.out)return time;
+ const ramp=Math.min(.38,(end-start)/2);
+ const ease=t=>t*(1-t/ramp)**2;
+ if(!r.rounding&&!r.legStartProgress&&time-start<ramp)return time-ease(time-start);
+ if(!runsThroughBase(r)&&end-time<ramp)return time+ease(end-time);
+ return time;
+}
+export function runnerDisplayPoint(r,time){
+ if(!r.point||!Number.isFinite(r.arriveAt)||r.out||r.from===r.to||time<=(r.legStartAt??0)||time>=r.arriveAt)return r.point;
+ const a=BASE_POINTS[BASE_ORDER[r.from]],b=BASE_POINTS[BASE_ORDER[r.to]];
+ const q=(runnerStrideTime(r,time)-time)*(1-(r.legStartProgress??0))/(r.arriveAt-(r.legStartAt??0));
+ const turn=r.rounding?clamp((time-r.legStartAt)/.5):0;
+ const bend=.11*turn*(1-turn)**2;
+ return{x:r.point.x+(b.x-a.x)*q+(b.y-a.y)*bend,y:r.point.y+(b.y-a.y)*q-(b.x-a.x)*bend};
+}
+// Decelerate through first or home without changing the force clock.
 export function runThroughMotion(r,time){
  const speed=90*(1-(r.legStartProgress??0))/(r.arriveAt-(r.legStartAt??0)),duration=Math.min(RUN_THROUGH_SECONDS,32/speed),t=Math.max(0,Math.min(duration,time-r.arriveAt));
  return{duration,distance:speed*(t-t*t/(2*duration)),progress:t/duration,speed:speed*(1-t/duration)};
@@ -80,7 +111,8 @@ export class GroundDefense {
  }
  moveFielderTo(point){
   if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.y< -12||Math.hypot(point.x,point.y)>330||!this.trackFieldingTarget())return false;
-  if(distance(point,this.fieldingTarget)>7)this.manual.waypoint={...point};
+  const destination=limitFoulGround(point);
+  if(distance(destination,this.fieldingTarget)>7)this.manual.waypoint={...destination};
   return true;
  }
  selectFielder(id){
@@ -99,7 +131,7 @@ export class GroundDefense {
   next.role='field';next.covering=null;
   this.fielder=next;
   if(this.plan)this.plan={...this.plan,fielderId:id};
-  Object.assign(m,{id,point:position,moving:false,action:null,velocity:null,motion:{x:0,y:0},startedAt:this.clock,stoppedAt:this.clock});
+  Object.assign(m,{id,selectedAt:this.clock,point:position,moving:false,action:null,velocity:null,motion:{x:0,y:0},startedAt:this.clock,stoppedAt:this.clock});
   return this.trackFieldingTarget();
  }
  setFielderInput(x,y){
@@ -113,8 +145,13 @@ export class GroundDefense {
  get fieldingTarget(){return {...(this.manual?.target??this.target)};}
  performFieldAction(){
   const m=this.manual;if(!m||this.clock>=this.touchAt||this.finished||m.action&&this.clock<m.action.recoverUntil)return false;
-  let x=m.input.x,y=m.input.y;if(Math.hypot(x,y)<.1){const target=this.fieldingTarget;x=target.x-m.point.x;y=target.y-m.point.y;}const length=Math.hypot(x,y);if(length<.01)return false;
-  m.action={kind:this.fieldActionKind,startedAt:this.clock,recoverUntil:this.clock+1.05,direction:{x:x/length,y:y/length}};return true;
+  let x=m.input.x,y=m.input.y;
+  const assisted=Math.hypot(x,y)<.1;
+  if(assisted){const target=this.fieldingTarget;x=target.x-m.point.x;y=target.y-m.point.y;}
+  // A reach on the spot must not launch the fielder past the ball.
+  const length=Math.hypot(x,y),speed=assisted?Math.min(38,length/.32):38;
+  m.action={kind:this.fieldActionKind,startedAt:this.clock,recoverUntil:this.clock+1.05,speed,
+   direction:length>0?{x:x/length,y:y/length}:{x:0,y:0}};return true;
  }
  manualTouch(time,ball){const action=this.manual.action;this.pickupAction=action&&time-action.startedAt<.55?action.kind:null;this.touchAt=time;this.collectAt=time+.18;this.target={x:ball.x,y:ball.y};this.manual.trackingTarget=false;this.manual.input={x:0,y:0};if(this.manual.moving)this.manual.stoppedAt=time;this.manual.moving=false;}
  advanceManual(dt){
@@ -123,7 +160,7 @@ export class GroundDefense {
   const burst=action?Math.max(0,Math.min(at,action.startedAt+.32)-Math.max(this.clock,action.startedAt)):0;
   if(action){
    m.velocity=null;
-   m.point.x+=action.direction.x*38*burst;m.point.y+=action.direction.y*38*burst;
+   m.point.x+=action.direction.x*action.speed*burst;m.point.y+=action.direction.y*action.speed*burst;
   }else{
    const target=m.trackingTarget?(m.waypoint??this.fieldingTarget):null;
    const dx=target?target.x-from.x:m.input.x,dy=target?target.y-from.y:m.input.y;
@@ -147,11 +184,13 @@ export class GroundDefense {
    }
   }
   // Stay in the playable field, including foul territory behind home.
-  m.point.y=Math.max(-12,Math.min(330,m.point.y));const radius=Math.hypot(m.point.x,m.point.y);if(radius>330){m.point.x*=330/radius;m.point.y*=330/radius;}
+  m.point.y=Math.max(-12,Math.min(330,m.point.y));
+  m.point=limitFoulGround(m.point);
+  const radius=Math.hypot(m.point.x,m.point.y);if(radius>330){m.point.x*=330/radius;m.point.y*=330/radius;}
   const motion={x:m.point.x-from.x,y:m.point.y-from.y},moving=Math.hypot(motion.x,motion.y)>1e-6;
   if(moving){if(!m.moving)m.startedAt=this.clock;m.motion=motion;}else if(m.moving)m.stoppedAt=at;m.moving=moving;
   const ball=this.fieldBallAt(at),reach=action&&at<action.startedAt+.55?8:5.5;
-  if(at>=.16&&ball.z<=(action?(action.kind==='dive'?4:1.5):STANDING_CATCH_HEIGHT)&&distance(m.point,ball)<=reach)this.manualTouch(at,ball);
+  if(at>=.16&&ball.z<=(action&&at<action.startedAt+.55?(action.kind==='dive'?4:1.5):STANDING_CATCH_HEIGHT)&&distance(m.point,ball)<=reach)this.manualTouch(at,ball);
  }
  playerPoint(p,time=this.clock){
   // Coverage paths end to the side of the bag, never on the runner's target.
@@ -251,9 +290,9 @@ export class GroundDefense {
   const tagVisible=this.lastTag&&t<this.lastTag.at+.45;if(this.tagAttempt){phase='tag-ready';}if(tagVisible){phase='tag';possession='fielding-glove';owner=this.lastTag.holderId;ball={...this.lastTag.runnerPoint,z:3};}
   if(this.finished)phase='complete';
   const options=this.canThrow?Object.keys(BASE_POINTS).filter(b=>b!=='HOME'||this.coverage.HOME).map(base=>{const p=this.predictThrow(base),r=this.runners.find(r=>r.id===this.activeForces[base]),tagRequired=!r&&this.runners.some(r=>r.from>0&&r.to!==r.from&&BASE_ORDER[r.to]===base&&r.arriveAt>t&&!this.retired.some(x=>x.id===r.id));return{base,receiverId:p.receiverId,available:!!p.carry||p.holderId!==p.receiverId,force:Boolean(r),tagRequired,margin:r?r.arriveAt-p.controlAt:null,out:p.out};}):[];
-  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,moveTarget:this.manual?.trackingTarget&&t<this.touchAt?this.manual.waypoint??null:null,trackingTarget:!!this.manual?.trackingTarget&&t<this.touchAt&&!this.finished,activeFielderId:this.manual?.id??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
+  return {teamId:this.context.teamId,clock:t,phase,ball,possession,ballOwnerId:owner,fielderId:this.fielder.id,canFieldAction:!!this.manual&&t<this.touchAt&&!this.finished&&(!this.manual.action||t>=this.manual.action.recoverUntil),fieldActionLabel:this.fieldActionKind.toUpperCase(),manualFielding:!!this.manual,moveTarget:this.manual?.trackingTarget&&t<this.touchAt?this.manual.waypoint??null:null,trackingTarget:!!this.manual?.trackingTarget&&t<this.touchAt&&!this.finished,activeFielderId:this.manual?.id??null,selectedAt:this.manual?.selectedAt??null,moveEnabled:!!this.manual&&!this.finished&&t<this.touchAt,fieldingTarget:this.manual?{...this.manual.target}:null,canThrow:this.canThrow,canTag:this.tagOptions.length>0,tagOptions:this.tagOptions,tagPending:Boolean(this.tagAttempt),tagPoint:tagVisible?{...this.lastTag.runnerPoint}:null,callKind:this.lastTag?'tag':null,recommendation:this.recommendation,throwOptions:options,throwFromId:th?.holderId??null,throwToId:th?.receiverId??null,throwProgress:th?clamp((t-th.releaseAt)/th.flight):0,target:th?.base??null,call:this.lastTag?'out':called?(th.out?'out':th.runnerId||th.tagRunnerId?'safe':'no-force'):null,playOuts:this.retired.length,playType:this.retired.length===3?'tripleplay':this.retired.length===2?'doubleplay':null,
    throwStart:th?{...th.start}:null,throwEnd:th?{...th.end}:null,throwReleaseAt:th?.releaseAt??null,throwCatchAt:th?.catchAt??null,throwControlAt:th?.controlAt??null,
-   previousThrow:this.throws.length>1?(()=>{const t=this.throws.at(-2);return{base:t.base,receiverId:t.receiverId,holderId:t.holderId,start:{...t.start},end:{...t.end},bag:{...BASE_POINTS[t.base]},forceRunnerId:t.runnerId??null,out:t.out,catchAt:t.catchAt,controlAt:t.controlAt};})():null,
+   previousThrow:this.throws.length>1?(()=>{const t=this.throws.at(-2);return{base:t.base,receiverId:t.receiverId,holderId:t.holderId,start:{...t.start},end:{...t.end},bag:{...BASE_POINTS[t.base]},forceRunnerId:t.runnerId??null,out:t.out,releaseAt:t.releaseAt,catchAt:t.catchAt,controlAt:t.controlAt};})():null,
    tagMotion:this.tagAttempt?{holderId:this.tagAttempt.holderId,runnerId:this.tagAttempt.id,base:this.tagAttempt.base,armedAt:this.tagAttempt.armedAt,startedAt:this.tagAttempt.motionStartedAt,readyAt:this.tagAttempt.motionStartedAt+(this.tagAttempt.zone?.windupSeconds??0),contactAt:null,outcome:null,zone:this.tagAttempt.zone?structuredClone(this.tagAttempt.zone):null}:tagVisible?{holderId:this.lastTag.holderId,runnerId:this.lastTag.id,base:this.lastTag.base,armedAt:this.lastTag.motionStartedAt,startedAt:this.lastTag.motionStartedAt,readyAt:this.lastTag.motionStartedAt+(this.lastTag.zone?.windupSeconds??0),contactAt:this.lastTag.at,outcome:'out',zone:this.lastTag.zone?structuredClone(this.lastTag.zone):null}:this.lastTagMiss&&t<Math.max(this.lastTagMiss.at,this.lastTagMiss.readyAt)+.4?{...structuredClone(this.lastTagMiss),contactAt:null,outcome:'safe',missAt:this.lastTagMiss.at}:null,
    throwForceRunnerId:th?.runnerId??null,
    pickupAction:this.pickupAction??null,fieldingOrigin:{...BASE_POINTS.HOME},fieldingTouchAt:this.touchAt,fieldingCollectAt:this.collectAt,transferStartAt:th&&!th.carry?(th.startedAt??th.releaseAt-.28):null,transferEndAt:th&&!th.carry?th.releaseAt:null,

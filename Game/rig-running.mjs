@@ -1,4 +1,4 @@
-import {runThroughMotion,runsThroughBase} from './defense-play.mjs';
+import {runThroughMotion,runsThroughBase,runnerStrideTime} from './defense-play.mjs';
 const clamp=v=>Math.max(0,Math.min(1,v));
 const mix=(a,b,q)=>a.map((v,i)=>v+(b[i]-v)*q);
 const phase=v=>(v%1+1)%1;
@@ -25,7 +25,7 @@ export function sampleRigRunner(clip,s,r){
  const distanceLeft=1-clamp(r.legStartProgress??0);
  const duration=r.arriveAt-(r.legStartAt??0);
  const period=clip.period*duration/(4.45*Math.max(.001,distanceLeft));
- const index=Math.floor(phase(after/period)*16+1e-8)%16;
+ const index=Math.floor(phase((runnerStrideTime(r,time)-r.arriveAt)/period)*16+1e-8)%16;
  const blend=clamp(1+after/Math.min(duration,period));
  const anchor=mix(leg.root,leg.contact,blend*blend*(3-2*blend));
  return rigFramePose(clip,leg,'run',index,anchor);

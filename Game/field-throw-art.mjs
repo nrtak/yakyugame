@@ -20,7 +20,9 @@ const throwClamp=v=>Math.max(0,Math.min(1,v));
 export function fieldThrowBranch(incoming,outgoing){
  const a=Math.atan2(incoming.x,-incoming.y),b=Math.atan2(outgoing.x,-outgoing.y),angle=((b-a)*180/Math.PI+540)%360-180;
  if(Math.hypot(incoming.x,incoming.y)<1e-6||Math.hypot(outgoing.x,outgoing.y)<1e-6)return null;
- const choices=[['left',-90],['straight',0],['right',90]].sort((a,b)=>Math.abs(angle-a[1])-Math.abs(angle-b[1]));return Math.abs(angle-choices[0][1])<=22.5?choices[0][0]:null;
+ // Allow a small alignment margin for throws to a receiver standing off
+ // the center of the bag. Diagonal turns still need their own clip.
+ const choices=[['left',-90],['straight',0],['right',90]].sort((a,b)=>Math.abs(angle-a[1])-Math.abs(angle-b[1]));return Math.abs(angle-choices[0][1])<=24?choices[0][0]:null;
 }
 export function sampleFieldThrow(clip,s,p){
  if(clip.id!==p.id||clip.teamId!==s.teamId||clip.throws!==p.throws||clip.gloveHand!==p.gloveHand||!(clip.scale>0)||p.moving||p.tagging||s.airCatch||s.throwFromId!==p.id||!['transfer','throw','received','complete'].includes(s.phase))return null;

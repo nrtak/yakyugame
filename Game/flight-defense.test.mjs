@@ -151,6 +151,51 @@ test('a fly has a visible apex above the landing spot and a liner tracks close t
  }
 });
 
+test('low liners stay off the turf until a late catch and missed liners meet the grass',()=>{
+ for(const [angle,quality] of [[9,.55],[12,.77]]){
+  const play=new FlightDefense(options({quality,launchAngle:angle,direction:.15})).enableManualFielding();
+  play.trackFieldingTarget();
+  let previous;
+  for(let i=0;i<200;i++){
+   const s=play.step(1/60),actor=s.players.find(p=>p.id===s.fielderId);
+   const ball=liveBallPoint(s,new Map([[actor.id,liveFieldPose(s,actor)]]));
+   if(s.phase==='caught'){
+    assert.ok(Math.abs(ball.y-previous.y)<25,'No last-frame hop up from the grass');
+    break;
+   }
+   assert.equal(s.phase,'airborne');
+   assert.ok(fieldProject(s.ball).y-ball.y>20,'Maintain visible clearance until possession');
+   previous=ball;
+  }
+  assert.equal(play.state.phase,'caught');
+ }
+ const miss=new FlightDefense(options({quality:.55,launchAngle:9,direction:.15})).enableManualFielding();
+ miss.moveFielderTo({x:-150,y:15});
+ miss.step(miss.flight.landingTime+1e-6);
+ const s=miss.state;
+ assert.equal(s.phase,'approach');
+ assert.ok(Math.abs(liveBallPoint(s,new Map()).y-fieldProject(s.ball).y)<.01);
+});
+test('popup tracking has one apex through the last zoom on both sides of the ball',()=>{
+ for(const manual of [true,false])for(const [launchAngle,quality] of [[25,.5],[57,.2],[65,.12]]){
+  const play=new FlightDefense(options({quality,launchAngle,direction:.15}));
+  if(manual){play.enableManualFielding();play.trackFieldingTarget();}
+  const tracker=createDefensiveCameraTracker(),ys=[];
+  play.step(.16);
+  while(play.state.phase==='airborne'){
+   const s={...play.state,followAction:true,throwTargets:manual};
+   const actor=s.players.find(p=>p.id===s.fielderId);
+   const b=liveBallPoint(s,new Map([[actor.id,liveFieldPose(s,actor)]])),camera=tracker.sample(s,b);
+   assert.ok(b.y<fieldProject(s.ball).y-20);
+   ys.push((b.y-camera.y)/camera.height);
+   play.step(1/60);
+  }
+  assert.equal(play.state.phase,'caught');
+  const peak=ys.indexOf(Math.min(...ys));
+  assert.ok(peak>0&&peak<ys.length-1);
+  for(let i=1;i<ys.length;i++)assert.ok(i<=peak?ys[i]<=ys[i-1]+1e-8:ys[i]>=ys[i-1]-1e-8);
+ }
+});
 test('a tracked liner travels straight from the bat into the glove in both camera settings',()=>{
  for(const reducedMotion of [false,true]){
   const play=new FlightDefense({teamId:'navy-stars',batterId:'coral-club-emma',runnerTime:4.5,

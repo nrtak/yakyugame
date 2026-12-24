@@ -10,6 +10,49 @@ import {approvedFieldPose} from './field-atlas.mjs';
 import {rigDefenseSettings} from './rig-defense-settings.mjs';
 const clubs=TEAMS.map(t=>({teamId:t.id,batterId:TEAMS.find(o=>o!==t).players[0].id,...rigDefenseSettings(t.id)}));
 const poses=s=>new Map(s.players.map(p=>[p.id,liveFieldPose(s,p)]).filter(([,f])=>f));
+test('outfield wall projection stops at pickup for both the return throw and relay',()=>{
+ for(const club of clubs){
+  const runner=TEAMS.find(t=>t.id!==club.teamId).players[2].id;
+  const play=new FlightDefense({...club,runnerTime:10,bases:[runner,null,null],runnerTimes:{[runner]:11},
+   contact:{quality:1,launchAngle:18.2,direction:0}});
+  assert.ok(play.flight.wallTime>0&&!play.plan.homeRun&&!play.plan.airCatch);
+  play.step(play.collectAt+.01);
+  for(const base of ['1B','2B']){
+   assert.ok(play.throwTo(base));
+   for(const q of [.002,.5,.999]){
+    const s=play.step(play.throw.releaseAt+q*play.throw.flight-play.clock),frames=poses(s);
+    assert.equal(s.phase,'throw');
+    assert.deepEqual(liveBallPoint(s,frames),liveBallPoint({...s,battedFlight:null},frames));
+   }
+   play.step(play.throw.controlAt+.24-play.clock);
+  }
+ }
+});
+test('early relay selections finish the catch and reach release on the committed clock',()=>{
+ for(const club of clubs)for(const pivot of [false,true]){
+  const runner=TEAMS.find(t=>t.id!==club.teamId).players[2].id;
+  const play=new GroundDefense({...club,runnerTime:10,bases:[runner,null,null],runnerTimes:{[runner]:11},
+   target:pivot?{x:60,y:78}:{x:-32,y:109},ballTravel:pivot?2.3:1.1});
+  play.step(play.collectAt+.01);
+  assert.ok(play.throwTo(pivot?'2B':'1B'));
+  const held=play.step(play.throw.controlAt+.085-play.clock);
+  const id=held.ballOwnerId,atCatch=liveBallPoint(held,poses(held));
+  assert.ok(play.throwTo(pivot?'1B':'2B'));
+  const queued=play.state,frames=poses(queued);
+  assert.equal(frames.get(id).action,'secure');
+  assert.deepEqual(liveBallPoint(queued,frames),atCatch);
+  const release=play.throw.releaseAt;
+  for(const [remaining,action] of [[.68,'extract'],[.45,'turn'],[.001,'throw'],[-.2,'follow']]){
+   const s=play.step(release-remaining-play.clock),pose=poses(s).get(id);
+   assert.equal(pose.source,pivot?'shared-3d-second-pivot':'shared-3d-field-relay');
+   assert.equal(pose.action,action);
+   assert.equal(s.phase,remaining>0?'transfer':'throw');
+   assert.equal(s.throwReleaseAt,release);
+  }
+  play.step(12);
+  assert.equal(play.retired.length,pivot?2:1);
+ }
+});
 test('forced runners wait for a manual catch without jumping back from the next base',()=>{
  for(const club of clubs)for(const occupied of [1,2])for(const caught of [true,false]){
   const lineup=TEAMS.find(t=>t.id!==club.teamId).players;

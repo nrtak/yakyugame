@@ -4,6 +4,24 @@ import assert from 'node:assert/strict';
 import {CATCH_CLIPS} from './field-catch-data.mjs';
 import {liveFieldPose,liveBallPoint,poseGround,poseLandmark} from './live-field-art.mjs';
 import {TEAMS} from './rosters.mjs';
+import {createBattedBall,battedBallAt} from './batted-ball.mjs';
+
+test('a moving manual defender can catch before the landing spot without a ball jump',()=>{
+ for(const team of TEAMS)for(const angle of [18,34]){
+  const actor=team.players.find(p=>p.position==='SS');
+  const flight=createBattedBall({quality:.7,launchAngle:angle,direction:0},actor);
+  const clock=flight.catchReachAt,point=battedBallAt(flight,clock),landing=battedBallAt(flight,flight.landingTime);
+  const player={...actor,point,moving:true,motion:{x:0,y:1},motionStartAt:0,motionEndAt:clock+.1};
+  const s={teamId:team.id,fielderId:actor.id,activeFielderId:actor.id,players:[player],ball:point,
+   clock,catchReachAt:clock,landingAt:flight.landingTime,fieldingTarget:landing,moveEnabled:true,
+   phase:'airborne',possession:'free',flightType:angle<25?'Line drive':'Fly ball',battedFlight:flight,
+   driveMeet:angle<25?{time:flight.landingTime-.05,point:landing,weight:0}:null};
+  const incoming=liveBallPoint(s,new Map([[actor.id,liveFieldPose(s,player)]]));
+  const caught={...s,phase:'caught',possession:'fielding-glove',ballOwnerId:actor.id,moveEnabled:false,catchAt:clock,airCatch:true};
+  const held=liveBallPoint(caught,new Map([[actor.id,liveFieldPose(caught,{...player,moving:false})]]));
+  assert.ok(Math.hypot(incoming.x-held.x,incoming.y-held.y)<2,s.flightType);
+ }
+});
 
 test('both rosters keep the same feet and glove through every illustrated catch frame',()=>{
  let checked=0;

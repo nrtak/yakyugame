@@ -64,8 +64,10 @@ export class DeviceGame {
   // Solid live contact retains more exit speed. Keep the weakest taps,
   // perfect barrels and explicitly scripted practice shots unchanged.
   const q=contact.quality??.5;
-  const quality=contact.launchAngle==null?q+.48*q*(1-q):q;
-  const cpuRead=this.userBatting&&contact.launchAngle==null?({relaxed:1.3,standard:1,challenging:.45}[this.difficulty]??1):0;
+  // A well-timed barrel carries farther than a glancing hit of the same grade.
+  const barrel=Math.max(0,1-Math.abs(timing)-Math.abs(verticalOffset));
+  const quality=contact.launchAngle==null?q+(.42+.14*barrel)*q*(1-q):q;
+  const cpuRead=this.userBatting&&contact.launchAngle==null?({relaxed:1.3,standard:1.06,challenging:.45}[this.difficulty]??1):0;
   this.inning.beginFlight({...contact,quality,verticalOffset,launchAngle,direction,cpuRead},{pitchKind:this.pitch?.kind,tagUpSide:this.userBatting?'user':'cpu',manualFielding:this.manualFielding&&!this.userBatting,runnerAdvances,runnerStarts,runnerTimes});this.phase=phase;this.clock=0;this.autoClock=0;
  }
  step(dt){

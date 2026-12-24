@@ -26,6 +26,7 @@ export function isExceptionalFastball(pitch){return pitch?.kind==='fast'&&Number
 // A call belongs to the completed play. Use the review clock so a queued
 // crowd cheer or speed effect cannot delay it into the following pitch.
 const calls={
+ walkoff:['WALK-OFF!','#ffdc64'],
  strikeout:['STRIKEOUT!','#ff634b'],foul:['FOUL BALL','#ffb638'],
  single:['SINGLE!','#53edc7'],double:['DOUBLE!','#5ee1ff'],triple:['TRIPLE!','#c8a3ff'],
  groundRuleDouble:['GROUND-RULE DOUBLE','#5ee1ff'],homerun:['HOME RUN!','#ffd043'],
@@ -38,9 +39,9 @@ const calls={
 export function playCallFrame(event,time){
  if(!event||!Number.isFinite(time)||time<0)return null;
  const steal=event.steal?(event.steal.safe?'steal':'caughtStealing'):null;
- const kind=event.kind==='flyout'&&event.tagUp?.safe?'sacrifice':effectForEvent(event)??steal??event.kind;
+ const kind=event.walkOff?'walkoff':event.kind==='flyout'&&event.tagUp?.safe?'sacrifice':effectForEvent(event)??steal??event.kind;
  if(!Object.hasOwn(calls,kind))return null;
- const foul=kind==='foul',big=['strikeout','homerun','tripleplay','doubleplay','divingCatch'].includes(kind);
+ const foul=kind==='foul',big=['walkoff','strikeout','homerun','tripleplay','doubleplay','divingCatch'].includes(kind);
  const elapsed=time-(foul?.16:.04),duration=foul?.82:big?1.18:.92;
  if(elapsed<0||elapsed>=duration)return null;
  const [title,color]=calls[kind];
@@ -67,6 +68,24 @@ export function drawPlayCall(canvas,call,{reducedMotion=false,field=false,battin
  c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
  const width=Math.min(1160,c.measureText(title).width),edge=width/2;
  const ink='#081f39';
+ if(!reducedMotion&&['homerun','walkoff'].includes(call.kind)){
+  for(const side of [-1,1])for(let i=0;i<18;i++){
+   const t=clamp((q-(i%3)*.065)*1.35),a=i*2.4,r=220*t;
+   c.save();c.globalAlpha*=1-t*t;
+   c.translate(side*490+r*Math.cos(a),r*Math.sin(a)+90*t*t);
+   c.rotate(a+t*4);c.fillStyle=[color,'#ffffff','#52f2cb'][i%3];
+   c.fillRect(-6,-16,12,32);c.restore();
+  }
+ }
+ if(call.kind==='strikeout'||call.kind==='doubleplay'){
+  for(const side of [-1,1]){
+   c.save();c.translate((edge+139)*side,0);c.rotate(Math.PI/4);
+   c.fillStyle=color;c.strokeStyle=ink;c.lineWidth=9;
+   c.fillRect(-43,-43,86,86);c.strokeRect(-43,-43,86,86);
+   c.rotate(-Math.PI/4);c.fillStyle=ink;c.font='1000 64px system-ui';
+   c.fillText(call.kind==='strikeout'?'K':side<0?'1':'2',0,0);c.restore();
+  }
+ }
  // Tapered, offset stripes frame the letters without a rectangular panel.
  for(const side of [-1,1]){
   c.save();c.scale(side,1);
@@ -122,6 +141,72 @@ export class GameEffects{
  get frame(){if(!this.current)return null;return{...this.current,progress:Math.min(1,this.time/this.current.duration),elapsed:this.time};}
 }
 const clamp=v=>Math.max(0,Math.min(1,v));
+// Slow only a settled outcome. Live throws, tags and runner choices keep
+// their real-time input window even on a very close play.
+export function highlightRate(s,reduced=false){
+ if(!s||reduced||s.canThrow||s.canTag||s.moveEnabled||s.tagUpRunnerId||s.sendHomeAvailable||s.tagPending)return 1;
+ const dive=s.phase==='caught'&&s.pickupAction==='dive';
+ const at=dive?s.fieldingTouchAt:s.throwControlAt;
+ if(!Number.isFinite(at)||s.clock<at||s.clock>=at+.22)return 1;
+ if(!dive&&!(s.phase==='received'&&['safe','out'].includes(s.call)&&
+   s.runners?.some(r=>['HOME','1B','2B','3B','HOME'][r.to]===s.target&&Math.abs(r.arriveAt-at)<.12)))return 1;
+ return .48+.52*clamp((s.clock-at-.1)/.12);
+}
+
+// Short synthesized cues. No network, music stream or audio session at launch.
+export function stadiumAudio(host){
+ let ctx,noise,enabled=true;
+ const active=new Set();
+ function stop(){
+  for(const node of active)try{node.stop();}catch{}
+  active.clear();
+ }
+ function unlock(){
+  if(!enabled)return;
+  try{
+   ctx??=new (host.AudioContext||host.webkitAudioContext)();
+   if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
+  }catch{} // Silent gameplay is supported on devices without Web Audio.
+ }
+ function play(kind){
+  if(!enabled||!ctx||ctx.state!=='running')return;
+  const start=ctx.currentTime;
+  function note(offset,duration,hz,volume,texture=false){
+   const at=start+offset,gain=ctx.createGain();
+   let source;
+   if(texture){
+    if(!noise){
+     noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+     const samples=noise.getChannelData(0);
+     for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    }
+    source=ctx.createBufferSource();source.buffer=noise;
+    const filter=ctx.createBiquadFilter();filter.type='bandpass';filter.frequency.value=hz;
+    source.connect(filter);filter.connect(gain);
+   }else{
+    source=ctx.createOscillator();source.type='triangle';source.frequency.value=hz;source.connect(gain);
+   }
+   gain.connect(ctx.destination);
+   gain.gain.setValueAtTime(.0001,at);
+   gain.gain.linearRampToValueAtTime(volume,at+(duration>1?.26:.004));
+   gain.gain.exponentialRampToValueAtTime(.0001,at+duration);
+   active.add(source);source.onended=()=>{active.delete(source);gain.disconnect();};
+   source.start(at);source.stop(at+duration);
+  }
+  if(kind==='bat'||kind==='foul'){note(0,.085,3200,.33,true);note(0,.14,kind==='bat'?860:1280,.11);}
+  if(kind==='glove'||kind==='strike'||kind==='ball'||kind==='miss'||kind==='strikeout'){
+   note(0,.11,460,.43,true);note(0,.085,145,.13);
+  }
+  const melody={strikeout:[587,392],doubleplay:[392,523,784],tripleplay:[392,523,659,784],
+   homerun:[523,659,784,1047],walkoff:[523,659,784,1047,1319],victory:[392,523,659,784,1047]}[kind];
+  if(melody)melody.forEach((hz,i)=>note(.08+i*.105,.34,hz,.059));
+  if(melody||['single','double','triple','divingCatch','flyout','groundout'].includes(kind)){
+   note(.02,melody?1.9:1.15,960,melody?.19:.084,true);
+   for(let i=0;i<(melody?14:5);i++)note(.11+i*.061+(i%3)*.014,.07,1670+i*51,.08,true);
+  }
+ }
+ return{unlock,stop,play,setEnabled(value){enabled=value;if(!value)stop();}};
+}
 export function drawGameEffect(canvas,frame,{reducedMotion=false}={}){
  const c=canvas.getContext('2d');c.clearRect(0,0,1600,960);if(!frame)return;
  const q=frame.progress,fade=clamp(q/.12)*clamp((1-q)/.16),compact=frame.compact;

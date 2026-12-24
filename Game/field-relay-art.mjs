@@ -18,7 +18,10 @@ export function sampleFieldRelay(clip,s,p){
  else{action='follow';q=clamp((dt-clip.extractDuration-clip.turnDuration-clip.throwDuration)/clip.followDuration);}
  const seq=clip.frames.filter(f=>f.direction===key&&f.action===action),f=seq.reduce((a,b)=>!a||Math.abs(b.phase-q)<Math.abs(a.phase-q)?b:a,null),release=clip.frames.find(f=>f.direction===key&&f.action==='throw'&&f.phase===clip.releasePhase);if(!f||!release)return null;
  const[x,y,w,h]=f.cell,absolute=v=>[x+v[0],y+v[1]],anchor=camera.anchor;
- return{asset:clip.asset,sourceWidth:clip.atlasSize[0],rect:[x,y,w,h],anchor:absolute(anchor),glove:absolute(f.glove),hand:absolute(f.hand),scale:clip.scale,throws:clip.throws,gloveHand:clip.gloveHand,originBagPoint:{...prior.bag},bagGroundOffset:clip.bagGroundOffset,ballLandmark:action==='extract'&&f.phase<clip.handoffPhase?'glove':'hand',releaseOffset:[(release.hand[0]-anchor[0])*clip.scale,(release.hand[1]-anchor[1])*clip.scale],action,frameIndex:f.index,camera:key,branch:camera.branch,source:'shared-3d-field-relay',containsBall:false};
+ // The diagonal camera sees the back of the jersey until the throwing hand clears the shoulder.
+ const tucked=action==='extract'||(action==='turn'&&f.index<3);
+ const inGlove=action==='extract'&&f.phase<clip.handoffPhase;
+ return{asset:clip.asset,sourceWidth:clip.atlasSize[0],rect:[x,y,w,h],anchor:absolute(anchor),glove:absolute(f.glove),hand:absolute(f.hand),scale:clip.scale,throws:clip.throws,gloveHand:clip.gloveHand,originBagPoint:{...prior.bag},bagGroundOffset:clip.bagGroundOffset,ballLandmark:inGlove?'glove':'hand',pocketBehindBody:tucked&&key==='first-second',releaseOffset:[(release.hand[0]-anchor[0])*clip.scale,(release.hand[1]-anchor[1])*clip.scale],action,frameIndex:f.index,camera:key,branch:camera.branch,source:'shared-3d-field-relay',containsBall:false};
 }
 export function fieldRelayPose(s,p){const c=RIG_FIELD_RELAY_CAST[p.id];return c?sampleFieldRelay(c,s,p):null;}
 export function fieldRelayArtKeys(teamId){return Object.values(RIG_FIELD_RELAY_CAST).filter(c=>c.teamId===teamId).map(c=>c.asset);}

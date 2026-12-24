@@ -25,7 +25,11 @@ export function sampleFieldLocomotion(clip,s,p){
  let action='ready',index=0;
  if(p.moving){
   if(!Number.isFinite(p.motionEndAt)&&!p.controlled)return null;
-  action='run';index=Math.floor(fieldMotionPhase(elapsed/clip.period+clip.stopRunPhase)*16+1e-8)%16;
+  // A carry goes directly from a pickup into a run, then a bag hold.
+  // Start with the glove close to the body, preserving the running cadence.
+  const fromPickup=s.phase==='carry'&&p.id===s.ballOwnerId&&Number.isFinite(p.motionStartAt);
+  const phase=fromPickup?(s.clock-p.motionStartAt)/clip.period+.25:elapsed/clip.period+clip.stopRunPhase;
+  action='run';index=Math.floor(fieldMotionPhase(phase)*16+1e-8)%16;
  }else if(stopping){action='settle';index=Math.min(8,Math.floor(elapsed/clip.settleDuration*8+1e-8));}
  const frame=clip.frames.find(f=>f.direction===key&&f.action===action&&f.index===index);if(!frame)return null;
  const [x,y,w,h]=frame.cell,absolute=point=>[x+point[0],y+point[1]];

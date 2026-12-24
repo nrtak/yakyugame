@@ -37,7 +37,11 @@ export function baseCoveragePose(s,p){
  const t=s.clock-s.throwCatchAt,m=s.tagMotion?.holderId===p.id?s.tagMotion:null;
  const sweep=m&&s.clock>=m.startedAt;
  const action=sweep?'tag':t<0?'receive':'secure';
- const frame=sweep?Math.round(9*clamp((s.clock-m.startedAt)/.2)):t<0?Math.round(6*clamp(1+t/.28)):Math.round(4*clamp(t/.14));
+ // Keep the glove down through the call, then retrace the sweep before
+ // the tag window closes. Frame zero meets the standing secure pose.
+ const call=m?.outcome==='out'?m.contactAt:m?.outcome==='safe'?Math.max(m.missAt,m.readyAt):null;
+ const lift=Number.isFinite(call)?clamp((s.clock-call-.18)/.2):0;
+ const frame=sweep?Math.round(9*clamp((s.clock-m.startedAt)/.2)*(1-lift)):t<0?Math.round(6*clamp(1+t/.28)):Math.round(4*clamp(t/.14));
  const pose=defensiveStep(s,p,left?'left':'base',action,frame);
  return pose&&{...pose,pocketBehindBody:!(sweep&&p.position==='C'&&frame>=5)};
 }
